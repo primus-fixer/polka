@@ -12,10 +12,10 @@ mock = ["kit-cloud/mock"]
 [dependencies]
 polka-core = { path = "../polka-core" }
 # Облако «Полки» — формат, обмен и клиент WebDAV из общего модуля kit (https://github.com/primus-fixer/kit).
-kit-core = { git = "https://github.com/primus-fixer/kit", rev = "c676e4a7674b71758668329760be7f4365502c76" }
-kit-cloud = { git = "https://github.com/primus-fixer/kit", rev = "c676e4a7674b71758668329760be7f4365502c76" }
+kit-core = { git = "https://github.com/primus-fixer/kit", rev = "8dc81b18af5a3f5f4522140312af0bfef1b16cab" }
+kit-cloud = { git = "https://github.com/primus-fixer/kit", rev = "8dc81b18af5a3f5f4522140312af0bfef1b16cab" }
 
 [dev-dependencies]
-kit-cloud = { git = "https://github.com/primus-fixer/kit", rev = "c676e4a7674b71758668329760be7f4365502c76", features = ["mock"] }
+kit-cloud = { git = "https://github.com/primus-fixer/kit", rev = "8dc81b18af5a3f5f4522140312af0bfef1b16cab", features = ["mock"] }
 serde_json = "1"
 tempfile = "3"
