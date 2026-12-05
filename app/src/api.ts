@@ -1,5 +1,5 @@
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
-import { lockCommands } from '@primus-fixer/kit/ui';
+import { lockCommands, updateCommands } from '@primus-fixer/kit/ui';
 import { demo, demoBookImage } from './demo';
 import { todayIso } from './format';
 
@@ -187,6 +187,8 @@ export const inApp = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in w
 const real = {
   // Вход: PIN-код, отпечаток или Windows Hello — команды kit-tauri.
   ...lockCommands(),
+  // Обновления из выпусков на GitHub — плагин kit-update.
+  ...updateCommands(),
   claudeStatus: () => invoke<ClaudeStatus>('claude_status'),
   claudeSet: (on: boolean, write: boolean) => invoke<ClaudeStatus>('claude_set', { on, write }),
   /** Отменить действие Claude («Вернуть»). */
