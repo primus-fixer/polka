@@ -176,7 +176,7 @@ mod tests {
         assert_eq!((LAN.joiner, LAN.host), (&b"polka-joiner"[..], &b"polka-host"[..]));
         assert_eq!((TCP_PORT, DISCOVERY_PORT), (47510, 47511));
     }
-    use crate::model::{Kind, Title, KIND};
+    use crate::model::{Title, KIND};
     use crate::Date;
 
     type Log = Arc<Mutex<Vec<(String, std::result::Result<SyncReport, String>)>>>;
@@ -209,7 +209,7 @@ mod tests {
     }
 
     fn title(id: &str, name: &str) -> Title {
-        let mut t = Title::new(Kind::Book, name, Date::parse("2026-11-14").unwrap());
+        let mut t = Title::new(name, Date::parse("2026-11-14").unwrap());
         t.id = id.into();
         t
     }

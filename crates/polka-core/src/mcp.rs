@@ -9,12 +9,12 @@ use serde_json::Value;
 pub use kit::{bundle, VERSIONS};
 
 /// Подсказка для Claude: что это за данные и как с ними обращаться.
-pub const INSTRUCTIONS: &str = "«Полка» — личный список прочитанного и просмотренного: книги, фильмы и сериалы \
-со статусами want («Хочу»), doing («В процессе»), done («Готово»), dropped («Брошено»), оценками от 1 до 10, датами, \
-метками и заметками; у сериалов — отмеченные серии, у книг из читалки — цитаты. Даты — ГГГГ-ММ-ДД. \
-Начинайте со сводки (summary); записи ищите через shelf, подробности одной — title. \
-Перед записью уточняйте у человека то, чего не знаете: книга это, фильм или сериал, статус, оценка. \
-Прежде чем добавить, проверьте через shelf, нет ли записи на полке, — тогда меняйте её через update_title. \
+pub const INSTRUCTIONS: &str = "«Полка» — личный список книг: прочитанные, читаемые и те, что хочется прочитать, \
+со статусами want («Хочу»), doing («Читаю»), done («Прочитано»), dropped («Брошено»), оценками от 1 до 10, датами, \
+метками, жанрами и заметками; у книг из читалки — прогресс, цитаты и закладки. Даты — ГГГГ-ММ-ДД. \
+Начинайте со сводки (summary); книги ищите через shelf, подробности одной — title. \
+Перед записью уточняйте у человека то, чего не знаете: статус, оценку, бумажная это книга, электронная или аудио. \
+Прежде чем добавить, проверьте через shelf, нет ли книги на полке, — тогда меняйте её через update_title. \
 Каждую запись человек видит в «Полке» и может отменить кнопкой «Вернуть». \
 Если «Полка» заблокирована или запись выключена, скажите человеку, что сделать в «Полке».";
 
@@ -25,21 +25,21 @@ pub const SERVER: Server = Server { name: "polka", title: "Полка", instruct
 /// Расширение «Полки» для приложения Claude.
 pub const EXTENSION: Extension = Extension {
     display_name: "Полка",
-    description: "Прочитанные книги, просмотренные фильмы и сериалы из «Полки»: полка, «Хочу», итоги года, цитаты. Запись — если она разрешена в «Полке».",
+    description: "Книги из «Полки»: прочитанное, «Хочу», итоги года, цитаты из читалки. Запись — если она разрешена в «Полке».",
     long_description: "Расширение запускает «Полку» на этом компьютере в режиме коннектора. Данные не уходят в интернет, кроме того, что Claude прочитает по вашей просьбе. Включается в «Полке»: Настройки → Claude.",
     author: "Полка",
-    keywords: &["books", "films", "series", "reading"],
+    keywords: &["books", "reading", "quotes"],
     dir_env: "POLKA_DIR",
 };
 
 /// Инструменты «Полки» для протокола: удаляет только `delete_title`; повторять можно чтение,
-/// правку записи, отметку серий и цель.
+/// правку записи и цель.
 pub fn tools() -> Vec<Tool> {
     tools::list()
         .into_iter()
         .map(|t| Tool {
             destructive: t.name == "delete_title",
-            idempotent: matches!(t.name, "update_title" | "mark_episodes" | "set_goal"),
+            idempotent: matches!(t.name, "update_title" | "set_goal"),
             name: t.name,
             title: t.title,
             description: t.description,
@@ -109,7 +109,7 @@ mod tests {
         assert_eq!(list.len(), tools::list().len());
         let add = list.iter().find(|t| t["name"] == "add_title").unwrap();
         assert_eq!(add["annotations"]["readOnlyHint"], false);
-        assert_eq!(add["inputSchema"]["required"][0], "kind");
+        assert_eq!(add["inputSchema"]["required"][0], "title");
         let del = list.iter().find(|t| t["name"] == "delete_title").unwrap();
         assert_eq!(del["annotations"]["destructiveHint"], true);
         let shelf = list.iter().find(|t| t["name"] == "shelf").unwrap();

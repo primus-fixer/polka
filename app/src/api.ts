@@ -5,17 +5,13 @@ import { todayIso } from './format';
 
 // Типы повторяют ответы ядра (polka-core, serde): пустые поля в ответе не приходят.
 
-export type Kind = 'book' | 'film' | 'series';
 export type Status = 'want' | 'doing' | 'done' | 'dropped';
 export type BookFormat = 'paper' | 'ebook' | 'audio';
 
-export type Seen = { ep: number; on: string };
-export type Season = { no: number; episodes: number; seen: Seen[] };
 export type SourceRef = { provider: string; id: string };
 
 export type Title = {
   id: string;
-  kind: Kind;
   title: string;
   original?: string;
   creators: string[];
@@ -34,19 +30,15 @@ export type Title = {
   isbn?: string;
   publisher?: string;
   pages?: number;
+  /** Длительность аудиокниги, минут. */
   minutes?: number;
-  kp?: number;
-  imdb?: number;
-  ratings_on?: string;
   about?: string;
-  seasons: Season[];
   sources?: SourceRef[];
 };
 
 export type CoverOption = { url: string; source: string; edition: string };
 
 export type Candidate = {
-  kind: Kind;
   title: string;
   original?: string | null;
   creators: string[];
@@ -57,11 +49,7 @@ export type Candidate = {
   genres: string[];
   covers: CoverOption[];
   sources: string[];
-  minutes?: number | null;
-  kp?: number | null;
-  imdb?: number | null;
   about?: string | null;
-  seasons: [number, number][];
   refs: SourceRef[];
 };
 
@@ -76,28 +64,25 @@ export type AddForm = {
   tags: string[];
 };
 
-export type Goal = { books?: number | null; screen?: number | null };
+export type Goal = { books?: number | null };
 
 export type YearStats = {
   year: number;
   goal: Goal;
   books: number;
-  films: number;
-  series: number;
-  episodes: number;
   pages: number;
   audio_minutes: number;
-  screen_minutes: number;
   dropped: number;
   avg_rating: number | null;
-  months: { books: number; screen: number }[];
+  months: { books: number }[];
   genres: { name: string; n: number }[];
   authors: { name: string; n: number }[];
-  best: string[];
+  /** Лучшая книга года — её номер. */
+  best: string | null;
   books_left: number | null;
 };
 
-export type Settings = { goal: Goal; has_poiskkino: boolean; has_google: boolean; key_method: string };
+export type Settings = { goal: Goal; has_google: boolean; key_method: string };
 
 export type BackupEvery = 'day' | 'week' | 'off';
 export type BackupLast = { at: number; path: string; auto: boolean; bytes: number; events: number; blobs: number; books?: number };
@@ -203,9 +188,7 @@ const real = {
   save: (title: Title) => invoke<Title>('save_title', { title, today: todayIso() }),
   remove: (id: string) => invoke<void>('delete_title', { id }),
   setStatus: (id: string, status: Status) => invoke<Title>('set_status', { id, status, today: todayIso() }),
-  markEpisode: (id: string, season: number, ep: number, seen: boolean) => invoke<Title>('mark_episode', { id, season, ep, seen, today: todayIso() }),
-  markSeason: (id: string, season: number, seen: boolean) => invoke<Title>('mark_season', { id, season, seen, today: todayIso() }),
-  search: (kind: 'book' | 'film', query: string) => invoke<Found>('search', { kind, query }),
+  search: (query: string) => invoke<Found>('search', { query }),
   fromLink: (url: string) => invoke<Candidate>('from_link', { url }),
   details: (candidate: Candidate) => invoke<Candidate>('details', { candidate }),
   add: (candidate: Candidate, coverUrl: string | null, coverLabel: string | null, form: AddForm) =>
@@ -215,7 +198,7 @@ const real = {
   stats: (year: number) => invoke<YearStats>('stats', { year }),
   settings: (year: number) => invoke<Settings>('settings', { year }),
   setGoal: (year: number, goal: Goal) => invoke<void>('set_goal', { year, goal }),
-  setKey: (name: 'poiskkino' | 'google', value: string) => invoke<void>('set_key', { name, value }),
+  setKey: (name: 'google', value: string) => invoke<void>('set_key', { name, value }),
   /** Смещение местного времени — для имён резервных копий. */
   setTz: (minutes: number) => invoke<void>('set_tz', { minutes }),
   backupStatus: () => invoke<BackupStatus>('backup_status'),

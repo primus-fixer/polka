@@ -191,18 +191,16 @@ fn load_key(dir: &Path, db: &Path) -> Res<[u8; 32]> {
 #[derive(Default, Serialize, Deserialize)]
 struct StoredKeys {
     #[serde(default)]
-    poiskkino: Option<String>,
-    #[serde(default)]
     google: Option<String>,
 }
 
 fn load_keys(dir: &Path) -> Keys {
     let stored: StoredKeys = read_secret(dir, "catalog-keys").ok().flatten().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-    Keys { poiskkino: stored.poiskkino, google: stored.google }
+    Keys { google: stored.google }
 }
 
 fn save_keys(dir: &Path, keys: &Keys) -> Res<()> {
-    let stored = StoredKeys { poiskkino: keys.poiskkino.clone(), google: keys.google.clone() };
+    let stored = StoredKeys { google: keys.google.clone() };
     write_secret(dir, "catalog-keys", &serde_json::to_vec(&stored).map_err(err)?)
 }
 
@@ -258,22 +256,6 @@ fn set_status(state: State<'_, AppState>, id: String, status: Status, today: Str
     put_title(&mut st, t)
 }
 
-#[tauri::command]
-fn mark_episode(state: State<'_, AppState>, id: String, season: u32, ep: u32, seen: bool, today: String) -> Res<Title> {
-    let mut st = state.store()?;
-    let mut t = get_title(&st, &id)?;
-    t.mark_episode(season, ep, seen, day(&today)?).map_err(err)?;
-    put_title(&mut st, t)
-}
-
-#[tauri::command]
-fn mark_season(state: State<'_, AppState>, id: String, season: u32, seen: bool, today: String) -> Res<Title> {
-    let mut st = state.store()?;
-    let mut t = get_title(&st, &id)?;
-    t.mark_season(season, seen, day(&today)?).map_err(err)?;
-    put_title(&mut st, t)
-}
-
 // ——— Каталоги ———
 
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Res<T> + Send + 'static) -> Res<T> {
@@ -281,26 +263,19 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Res<T> + Send + 'static
 }
 
 #[tauri::command]
-async fn search(state: State<'_, AppState>, kind: String, query: String) -> Res<Found> {
+async fn search(state: State<'_, AppState>, query: String) -> Res<Found> {
     let net = state.net.clone();
     let keys = state.keys();
-    blocking(move || {
-        Ok(match kind.as_str() {
-            "film" => catalog::search_films(net.as_ref(), &query, &keys),
-            _ => catalog::search_books(net.as_ref(), &query, &keys),
-        })
-    })
-    .await
+    blocking(move || Ok(catalog::search_books(net.as_ref(), &query, &keys))).await
 }
 
 /// Добавление по ссылке — или по тексту из «Поделиться», в котором есть ссылка.
 #[tauri::command]
 async fn from_link(state: State<'_, AppState>, url: String) -> Res<Candidate> {
     let net = state.net.clone();
-    let keys = state.keys();
     blocking(move || {
         let url = catalog::link::link_in(&url).unwrap_or(url.trim()).to_string();
-        catalog::from_link(net.as_ref(), &url, &keys).map_err(err)
+        catalog::from_link(net.as_ref(), &url).map_err(err)
     })
     .await
 }
@@ -341,7 +316,7 @@ async fn add_title(state: State<'_, AppState>, candidate: Candidate, cover_url: 
     if matches!(form.status, Status::Done | Status::Dropped) {
         t.rating = form.rating.filter(|r| (1..=10).contains(r));
     }
-    t.format = if t.kind == polka_core::model::Kind::Book { form.format.or(Some(Format::Paper)) } else { None };
+    t.format = form.format.or(Some(Format::Paper));
     t.tags = form.tags;
     let mut st = state.store()?;
     if let Some((mime, data)) = cover {
@@ -399,7 +374,6 @@ fn stats(state: State<'_, AppState>, year: i32) -> Res<YearStats> {
 #[derive(Serialize)]
 struct SettingsView {
     goal: Goal,
-    has_poiskkino: bool,
     has_google: bool,
     key_method: &'static str,
 }
@@ -410,7 +384,6 @@ fn settings(state: State<'_, AppState>, year: i32) -> Res<SettingsView> {
     let keys = state.keys();
     Ok(SettingsView {
         goal: goal_of(&st, year),
-        has_poiskkino: keys.poiskkino.as_deref().is_some_and(|k| !k.is_empty()),
         has_google: keys.google.as_deref().is_some_and(|k| !k.is_empty()),
         key_method: kit_secure::method(),
     })
@@ -422,7 +395,7 @@ fn set_goal(state: State<'_, AppState>, year: i32, goal: Goal) -> Res<()> {
         return Err("неверный год".into());
     }
     let clean = |n: Option<u32>| n.filter(|n| (1..=1000).contains(n));
-    state.store()?.put(GOAL_KIND, &year.to_string(), &Goal { books: clean(goal.books), screen: clean(goal.screen) }).map_err(err)
+    state.store()?.put(GOAL_KIND, &year.to_string(), &Goal { books: clean(goal.books) }).map_err(err)
 }
 
 #[tauri::command]
@@ -433,7 +406,6 @@ fn set_key(state: State<'_, AppState>, name: String, value: String) -> Res<()> {
     }
     let mut keys = state.keys.lock().map_err(err)?;
     match name.as_str() {
-        "poiskkino" => keys.poiskkino = value,
         "google" => keys.google = value,
         _ => return Err("неизвестный ключ".into()),
     }
@@ -610,8 +582,6 @@ pub fn run() {
             save_title,
             delete_title,
             set_status,
-            mark_episode,
-            mark_season,
             search,
             from_link,
             details,
@@ -715,8 +685,11 @@ mod tests {
     #[test]
     fn catalog_keys_round_trip() {
         let dir = tempfile::tempdir().unwrap();
-        assert!(load_keys(dir.path()).poiskkino.is_none());
-        save_keys(dir.path(), &Keys { poiskkino: Some("KEY".into()), google: None }).unwrap();
-        assert_eq!(load_keys(dir.path()).poiskkino.as_deref(), Some("KEY"));
+        assert!(load_keys(dir.path()).google.is_none());
+        save_keys(dir.path(), &Keys { google: Some("KEY".into()) }).unwrap();
+        assert_eq!(load_keys(dir.path()).google.as_deref(), Some("KEY"));
+        // Ключ ПоискКино из прежних версий не мешает прочитать остальное.
+        write_secret(dir.path(), "catalog-keys", br#"{"poiskkino":"OLD","google":"G"}"#).unwrap();
+        assert_eq!(load_keys(dir.path()).google.as_deref(), Some("G"));
     }
 }

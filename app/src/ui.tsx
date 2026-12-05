@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { addIcons, Icon } from '@primus-fixer/kit/ui';
-import { coverSrc, type Kind, type Title } from './api';
+import { addIcons } from '@primus-fixer/kit/ui';
+import { coverSrc, type Title } from './api';
 import { ICONS } from './icons';
 
 // Общие элементы экрана — из kit; значки «Полки» добавляются к значкам kit.
@@ -31,24 +31,23 @@ export function palette(key: string): [string, string] {
   return PALETTE[h % PALETTE.length];
 }
 
-export function kindIcon(kind: Kind): string {
-  return kind === 'book' ? 'book' : 'film';
-}
-
-/** Кто под названием: фамилия автора у книги, год у кино. */
-export function shortBy(t: Pick<Title, 'kind' | 'creators' | 'year'>): string {
-  if (t.kind === 'book') {
-    const a = t.creators[0] ?? '';
-    if (t.creators.length > 1) {
-      const last = a.split(' ').pop() ?? a;
-      return t.creators.every((c) => c.split(' ').pop()?.slice(0, 5) === last.slice(0, 5)) ? `${last.replace(/ий$/, 'ие')}` : `${last} и др.`;
-    }
-    return a;
+/** Кто под названием: автор, у соавторов-однофамильцев — общая фамилия («Стругацкие»). */
+export function shortBy(t: Pick<Title, 'creators'>): string {
+  const a = t.creators[0] ?? '';
+  if (t.creators.length > 1) {
+    const last = a.split(' ').pop() ?? a;
+    return t.creators.every((c) => c.split(' ').pop()?.slice(0, 5) === last.slice(0, 5)) ? `${last.replace(/ий$/, 'ие')}` : `${last} и др.`;
   }
-  return t.year ?? '';
+  return a;
 }
 
-type CoverProps = { t: Pick<Title, 'title' | 'kind' | 'creators' | 'year' | 'cover' | 'rating'>; size?: 'grid' | 'hero' | 'mini' | 'pick'; badge?: boolean; src?: string | null };
+/** Автор на обложке-заглушке: длинное имя не влезает в строку — тогда только фамилия («Грегори Дэвид Робертс» → «Робертс»). */
+export function coverBy(t: Pick<Title, 'creators'>): string {
+  const by = shortBy(t);
+  return by.length > 18 ? (by.split(' ').pop() ?? by) : by;
+}
+
+type CoverProps = { t: Pick<Title, 'title' | 'creators' | 'cover' | 'rating'>; size?: 'grid' | 'hero' | 'mini' | 'pick'; badge?: boolean; src?: string | null };
 
 export function Cover({ t, size = 'grid', badge = false, src }: CoverProps) {
   const [broken, setBroken] = useState(false);
@@ -62,19 +61,17 @@ export function Cover({ t, size = 'grid', badge = false, src }: CoverProps) {
       </span>
     );
   }
+  // Без картинки — обложка-заглушка цвета названия, как у книги: автор мелко заглавными сверху,
+  // ниже по центру название с засечками.
   const [bg, fg] = palette(t.title);
-  if (size === 'mini') {
-    return (
-      <span className="cover mini ph" style={{ background: bg, color: fg }}>
-        <Icon name={kindIcon(t.kind)} size={16} style={{ opacity: 0.75 }} />
-      </span>
-    );
-  }
   return (
     <span className={`cover ph ${size}`} style={{ background: bg, color: fg }}>
-      <span className="ph-line" />
-      <span className="ph-title">{t.title}</span>
-      <span className="ph-by">{shortBy(t)}</span>
+      <span className="ph-face" aria-hidden="true">
+        <span className="ph-in">
+          <span className="ph-by">{coverBy(t)}</span>
+          <span className="ph-title">{t.title}</span>
+        </span>
+      </span>
       {rating}
     </span>
   );

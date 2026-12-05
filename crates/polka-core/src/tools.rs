@@ -8,7 +8,7 @@ use crate::date::Date;
 use crate::db::{blob_id, Store};
 use crate::error::Result;
 use crate::files::{BookFile, FILE};
-use crate::model::{Format, Kind, Season, Status, Title, KIND};
+use crate::model::{Format, Status, Title, KIND};
 use crate::reader::{Mark, MarkKind, Reading, MARK, READING};
 use crate::stats::{self, Goal, GOAL_KIND};
 use serde_json::{json, Map, Value};
@@ -55,7 +55,6 @@ pub struct Lookup {
 
 pub type ToolResult<T> = std::result::Result<T, String>;
 
-const KINDS: [&str; 3] = ["book", "film", "series"];
 const STATUSES: [&str; 4] = ["want", "doing", "done", "dropped"];
 
 fn obj(props: Value, required: &[&str]) -> Value {
@@ -65,28 +64,27 @@ fn obj(props: Value, required: &[&str]) -> Value {
 /// Все инструменты по порядку: сначала чтение, потом запись.
 pub fn list() -> Vec<ToolInfo> {
     let date = |d: &str| json!({ "type": "string", "description": d });
-    let status = json!({ "type": "string", "enum": STATUSES, "description": "want — «Хочу»; doing — читаю или смотрю; done — прочитано или просмотрено; dropped — брошено" });
+    let status = json!({ "type": "string", "enum": STATUSES, "description": "want — «Хочу»; doing — читаю; done — прочитано; dropped — брошено" });
     let tags = |d: &str| json!({ "type": "array", "items": { "type": "string" }, "description": d });
     vec![
         ToolInfo {
             name: "summary",
             title: "Сводка",
-            description: "Сводка полки: сколько книг, фильмов и сериалов в каждом статусе, итоги этого года и цель, что сейчас читается и смотрится (с прогрессом), последние законченные, метки. С этого стоит начинать.",
+            description: "Сводка полки: сколько книг в каждом статусе, итоги этого года и цель, что сейчас читается (с прогрессом в читалке), последние прочитанные, метки. С этого стоит начинать.",
             input_schema: obj(json!({}), &[]),
             write: false,
         },
         ToolInfo {
             name: "shelf",
             title: "Полка",
-            description: "Записи полки с отбором и поиском: вид, статус (want — список «Хочу»), текст, метка, жанр, автор или режиссёр, год окончания, оценка. По умолчанию — последние 50 по дате (закончено, начато или добавлено).",
+            description: "Книги полки с отбором и поиском: статус (want — список «Хочу»), текст, метка, жанр, автор, год окончания, оценка. По умолчанию — последние 50 по дате (прочитано, начато или добавлено).",
             input_schema: obj(
                 json!({
-                    "kind": { "type": "string", "enum": ["all", "book", "film", "series", "screen"], "description": "screen — фильмы и сериалы вместе; по умолчанию all" },
                     "status": { "type": "string", "enum": ["all", "want", "doing", "done", "dropped"], "description": "По умолчанию all" },
                     "text": { "type": "string", "description": "Искать в названии, оригинальном названии, авторах, заметке и метках" },
                     "tag": { "type": "string", "description": "Метка" },
                     "genre": { "type": "string", "description": "Жанр" },
-                    "creator": { "type": "string", "description": "Автор книги или режиссёр, создатель сериала" },
+                    "creator": { "type": "string", "description": "Автор" },
                     "year": { "type": "integer", "description": "Закончено (или брошено) в этом году" },
                     "min_rating": { "type": "integer", "minimum": 1, "maximum": 10, "description": "Оценка не ниже" },
                     "sort": { "type": "string", "enum": ["recent", "rating", "added", "title"], "description": "recent — по дате (по умолчанию), rating — по оценке, added — по дате добавления, title — по названию" },
@@ -99,14 +97,14 @@ pub fn list() -> Vec<ToolInfo> {
         ToolInfo {
             name: "title",
             title: "Запись",
-            description: "Одна запись подробно: даты, оценка, заметка, метки, жанры, описание, серии сериала по сезонам, сколько прочитано в читалке, цитаты и закладки, файл книги.",
+            description: "Одна книга подробно: даты, оценка, заметка, метки, жанры, описание, сколько прочитано в читалке, цитаты и закладки, файл книги.",
             input_schema: obj(json!({ "id": { "type": "string", "description": "id записи (из shelf или summary)" } }), &["id"]),
             write: false,
         },
         ToolInfo {
             name: "stats",
             title: "Итоги года",
-            description: "Итоги года: книги, фильмы, сериалы и серии, страницы, часы аудиокниг, у экрана и в читалке, средняя оценка, по месяцам, частые жанры и авторы, лучшие книга и фильм, цель на год.",
+            description: "Итоги года: прочитанные книги, страницы, часы аудиокниг и в читалке, средняя оценка, по месяцам, частые жанры и авторы, лучшая книга, цель на год.",
             input_schema: obj(json!({ "year": { "type": "integer", "description": "Год, по умолчанию текущий" } }), &[]),
             write: false,
         },
@@ -127,12 +125,11 @@ pub fn list() -> Vec<ToolInfo> {
         ToolInfo {
             name: "add_title",
             title: "Добавить на полку",
-            description: "Новая книга, фильм или сериал. Сначала проверьте через shelf, что записи ещё нет. «Полка» сама ищет в каталогах обложку, год, жанры, страницы и сезоны (look_up), если вы не выключите это. Без статуса — «Хочу».",
+            description: "Новая книга (или аудиокнига). Сначала проверьте через shelf, что её ещё нет. «Полка» сама ищет в каталогах обложку, год, жанры и страницы (look_up), если вы не выключите это. Без статуса — «Хочу».",
             input_schema: obj(
                 json!({
-                    "kind": { "type": "string", "enum": KINDS, "description": "book — книга (и аудиокнига), film — фильм, series — сериал" },
                     "title": { "type": "string", "description": "Название" },
-                    "creators": { "type": "array", "items": { "type": "string" }, "description": "Авторы книги; режиссёр фильма; создатели сериала" },
+                    "creators": { "type": "array", "items": { "type": "string" }, "description": "Авторы" },
                     "original": { "type": "string", "description": "Оригинальное название" },
                     "year": { "type": "string", "description": "Год выхода" },
                     "status": status,
@@ -141,19 +138,18 @@ pub fn list() -> Vec<ToolInfo> {
                     "tags": tags("Метки; лучше из тех, что уже есть (см. summary)"),
                     "genres": tags("Жанры, если каталог их не знает или человек назвал свои"),
                     "note": { "type": "string", "description": "Заметка: впечатления своими словами человека" },
-                    "format": { "type": "string", "enum": ["paper", "ebook", "audio"], "description": "Книга: бумажная, электронная или аудио; по умолчанию бумажная" },
-                    "seasons": { "type": "array", "items": { "type": "integer", "minimum": 1, "maximum": 2000 }, "description": "Сериал: число серий в каждом сезоне по порядку, если каталог не знает" },
+                    "format": { "type": "string", "enum": ["paper", "ebook", "audio"], "description": "Бумажная, электронная или аудиокнига; по умолчанию бумажная" },
                     "look_up": { "type": "boolean", "description": "Искать в каталогах обложку и данные; по умолчанию да" },
                     "duplicate": { "type": "boolean", "description": "Добавить, даже если такое название уже на полке" }
                 }),
-                &["kind", "title"],
+                &["title"],
             ),
             write: true,
         },
         ToolInfo {
             name: "update_title",
             title: "Изменить запись",
-            description: "Изменить запись: статус (даты ставятся сами, можно указать date), оценку, заметку, метки, жанры, формат книги, исправить название, авторов или год. Передавайте только то, что меняется.",
+            description: "Изменить книгу: статус (даты ставятся сами, можно указать date), оценку, заметку, метки, жанры, формат, исправить название, авторов или год. Передавайте только то, что меняется.",
             input_schema: obj(
                 json!({
                     "id": { "type": "string", "description": "id записи" },
@@ -170,7 +166,7 @@ pub fn list() -> Vec<ToolInfo> {
                     "format": { "type": "string", "enum": ["paper", "ebook", "audio"], "description": "Формат книги" },
                     "title": { "type": "string", "description": "Исправленное название" },
                     "original": { "type": "string", "description": "Оригинальное название" },
-                    "creators": { "type": "array", "items": { "type": "string" }, "description": "Авторы или режиссёр целиком" },
+                    "creators": { "type": "array", "items": { "type": "string" }, "description": "Авторы целиком" },
                     "year": { "type": "string", "description": "Год выхода" }
                 }),
                 &["id"],
@@ -178,41 +174,22 @@ pub fn list() -> Vec<ToolInfo> {
             write: true,
         },
         ToolInfo {
-            name: "mark_episodes",
-            title: "Серии сериала",
-            description: "Отметить серии сериала просмотренными (или снять отметку): списком, с первой по N-ю или весь сезон. Статус сериала следует за сериями сам.",
-            input_schema: obj(
-                json!({
-                    "id": { "type": "string", "description": "id сериала" },
-                    "season": { "type": "integer", "minimum": 1, "description": "Номер сезона" },
-                    "episodes": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "description": "Номера серий" },
-                    "through": { "type": "integer", "minimum": 1, "description": "Все серии с первой по эту" },
-                    "all": { "type": "boolean", "description": "Весь сезон" },
-                    "seen": { "type": "boolean", "description": "true — просмотрено (по умолчанию), false — снять отметку" },
-                    "date": date("День просмотра ГГГГ-ММ-ДД, по умолчанию сегодня")
-                }),
-                &["id", "season"],
-            ),
-            write: true,
-        },
-        ToolInfo {
             name: "delete_title",
             title: "Удалить запись",
-            description: "Удалить запись с полки. Цитаты, закладки и файл книги остаются. Удаляйте только по явной просьбе человека.",
+            description: "Удалить книгу с полки. Цитаты, закладки и файл книги остаются. Удаляйте только по явной просьбе человека.",
             input_schema: obj(json!({ "id": { "type": "string", "description": "id записи" } }), &["id"]),
             write: true,
         },
         ToolInfo {
             name: "set_goal",
             title: "Цель на год",
-            description: "Цель на год: сколько книг прочитать и сколько фильмов и сериалов посмотреть. 0 — убрать цель; не указано — оставить как есть.",
+            description: "Цель на год: сколько книг прочитать. 0 — убрать цель.",
             input_schema: obj(
                 json!({
                     "year": { "type": "integer", "description": "Год, по умолчанию текущий" },
-                    "books": { "type": "integer", "minimum": 0, "maximum": 1000, "description": "Книг за год" },
-                    "screen": { "type": "integer", "minimum": 0, "maximum": 1000, "description": "Фильмов и сериалов за год" }
+                    "books": { "type": "integer", "minimum": 0, "maximum": 1000, "description": "Книг за год" }
                 }),
-                &[],
+                &["books"],
             ),
             write: true,
         },
@@ -264,15 +241,6 @@ fn arg_date(args: &Value, key: &str, today: Date) -> ToolResult<Option<Date>> {
     arg_str(args, key).map(|s| parse_day(&s, key, today)).transpose()
 }
 
-fn kind_of(s: &str) -> ToolResult<Kind> {
-    match s {
-        "book" => Ok(Kind::Book),
-        "film" => Ok(Kind::Film),
-        "series" => Ok(Kind::Series),
-        _ => Err(format!("kind — book, film или series, а не «{s}»")),
-    }
-}
-
 fn status_of(s: &str) -> ToolResult<Status> {
     match s {
         "want" => Ok(Status::Want),
@@ -296,14 +264,12 @@ fn code<T: serde::Serialize>(v: T) -> String {
     serde_json::to_value(v).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default()
 }
 
-fn status_ru(kind: Kind, s: Status) -> &'static str {
-    match (s, kind) {
-        (Status::Want, _) => "«Хочу»",
-        (Status::Doing, Kind::Book) => "«Читаю»",
-        (Status::Doing, _) => "«Смотрю»",
-        (Status::Done, Kind::Book) => "«Прочитано»",
-        (Status::Done, _) => "«Просмотрено»",
-        (Status::Dropped, _) => "«Брошено»",
+fn status_ru(s: Status) -> &'static str {
+    match s {
+        Status::Want => "«Хочу»",
+        Status::Doing => "«Читаю»",
+        Status::Done => "«Прочитано»",
+        Status::Dropped => "«Брошено»",
     }
 }
 
@@ -333,10 +299,6 @@ fn same_people(a: &[String], b: &[String]) -> bool {
     words(a).iter().any(|w| wb.iter().any(|x| x == w || (stem(w).is_some() && stem(w) == stem(x))))
 }
 
-fn same_family(a: Kind, b: Kind) -> bool {
-    a.is_screen() == b.is_screen()
-}
-
 // ——— Чтение ———
 
 struct Shelf {
@@ -362,7 +324,6 @@ impl Shelf {
 fn row(t: &Title, reading: Option<&Reading>) -> Value {
     let mut m = Map::new();
     m.insert("id".into(), json!(t.id));
-    m.insert("kind".into(), json!(t.kind));
     m.insert("title".into(), json!(t.title));
     if let Some(o) = &t.original {
         m.insert("original".into(), json!(o));
@@ -389,14 +350,6 @@ fn row(t: &Title, reading: Option<&Reading>) -> Value {
     }
     if let Some(f) = t.format {
         m.insert("format".into(), json!(f));
-    }
-    if t.kind == Kind::Series && !t.seasons.is_empty() {
-        m.insert("episodes".into(), json!({ "seen": t.episodes_seen(), "total": t.episodes_total() }));
-        if t.status != Status::Done {
-            if let Some((s, e)) = t.next_episode() {
-                m.insert("next_episode".into(), json!({ "season": s, "episode": e }));
-            }
-        }
     }
     if let Some(r) = reading.filter(|r| r.percent > 0.0) {
         m.insert("read_percent".into(), json!((r.percent * 10.0).round() / 10.0));
@@ -443,11 +396,7 @@ fn count_tags(titles: &[Title]) -> Vec<Value> {
 
 fn summary(store: &Store, shelf: &Shelf, today: Date) -> Value {
     let year = today.ymd().0;
-    let mut counts = Map::new();
-    for (key, kind) in [("books", Kind::Book), ("films", Kind::Film), ("series", Kind::Series)] {
-        let n = |s: Status| shelf.titles.iter().filter(|t| t.kind == kind && t.status == s).count();
-        counts.insert(key.into(), json!({ "want": n(Status::Want), "doing": n(Status::Doing), "done": n(Status::Done), "dropped": n(Status::Dropped) }));
-    }
+    let n = |s: Status| shelf.titles.iter().filter(|t| t.status == s).count();
     let y = stats::year_stats(&shelf.titles, year, goal_of(store, year));
     let mut doing: Vec<&Title> = shelf.titles.iter().filter(|t| t.status == Status::Doing).collect();
     doing.sort_by(|a, b| days_desc(a, b));
@@ -456,19 +405,15 @@ fn summary(store: &Store, shelf: &Shelf, today: Date) -> Value {
     json!({
         "today": today,
         "total": shelf.titles.len(),
-        "counts": counts,
+        "counts": { "want": n(Status::Want), "doing": n(Status::Doing), "done": n(Status::Done), "dropped": n(Status::Dropped) },
         "this_year": {
             "year": year,
             "books": y.books,
-            "films": y.films,
-            "series": y.series,
-            "episodes": y.episodes,
             "pages": y.pages,
             "audio_hours": hours(y.audio_minutes),
-            "screen_hours": hours(y.screen_minutes),
             "reading_hours": hours(reading_minutes(shelf, year)),
             "avg_rating": y.avg_rating,
-            "goal": { "books": y.goal.books, "screen": y.goal.screen },
+            "goal": y.goal.books,
             "books_left": y.books_left
         },
         "doing": doing.iter().take(20).map(|t| row(t, shelf.reading(&t.id))).collect::<Vec<_>>(),
@@ -482,10 +427,6 @@ fn hours(min: u32) -> Value {
 }
 
 fn list_shelf(shelf: &Shelf, args: &Value) -> ToolResult<Value> {
-    let kind = arg_str(args, "kind").unwrap_or_else(|| "all".into());
-    if !["all", "book", "film", "series", "screen"].contains(&kind.as_str()) {
-        return Err(format!("kind — all, book, film, series или screen, а не «{kind}»"));
-    }
     let status = match arg_str(args, "status").as_deref() {
         None | Some("all") => None,
         Some(s) => Some(status_of(s)?),
@@ -500,13 +441,6 @@ fn list_shelf(shelf: &Shelf, args: &Value) -> ToolResult<Value> {
     let mut found: Vec<&Title> = shelf
         .titles
         .iter()
-        .filter(|t| match kind.as_str() {
-            "book" => t.kind == Kind::Book,
-            "film" => t.kind == Kind::Film,
-            "series" => t.kind == Kind::Series,
-            "screen" => t.kind.is_screen(),
-            _ => true,
-        })
         .filter(|t| status.is_none_or(|s| t.status == s))
         .filter(|t| {
             text.as_ref().is_none_or(|q| {
@@ -554,17 +488,7 @@ fn title(store: &Store, shelf: &Shelf, args: &Value) -> ToolResult<Value> {
         m.insert("pages".into(), json!(p));
     }
     if let Some(x) = t.minutes {
-        m.insert(if t.kind == Kind::Series { "episode_minutes" } else { "minutes" }.into(), json!(x));
-    }
-    if let Some(x) = t.kp {
-        m.insert("kinopoisk".into(), json!((x * 10.0).round() / 10.0));
-    }
-    if let Some(x) = t.imdb {
-        m.insert("imdb".into(), json!((x * 10.0).round() / 10.0));
-    }
-    if t.kind == Kind::Series && !t.seasons.is_empty() {
-        let seasons: Vec<Value> = t.seasons.iter().map(|s| json!({ "season": s.no, "episodes": s.episodes, "seen": s.seen.iter().map(|x| x.ep).collect::<Vec<_>>() })).collect();
-        m.insert("seasons".into(), json!(seasons));
+        m.insert("minutes".into(), json!(x));
     }
     m.insert("cover".into(), json!(t.cover.is_some()));
     if let Some(r) = shelf.reading(&t.id) {
@@ -590,25 +514,21 @@ fn year_stats(store: &Store, shelf: &Shelf, today: Date, args: &Value) -> ToolRe
     }
     let year = year as i32;
     let s = stats::year_stats(&shelf.titles, year, goal_of(store, year));
-    let name = |id: &String| shelf.titles.iter().find(|t| &t.id == id).map(|t| json!({ "id": t.id, "kind": t.kind, "title": t.title, "rating": t.rating }));
-    let months: Vec<Value> = s.months.iter().enumerate().map(|(i, m)| json!({ "month": i + 1, "books": m.books, "screen": m.screen })).collect();
+    let name = |id: &String| shelf.titles.iter().find(|t| &t.id == id).map(|t| json!({ "id": t.id, "title": t.title, "creators": t.creators, "rating": t.rating }));
+    let months: Vec<Value> = s.months.iter().enumerate().map(|(i, m)| json!({ "month": i + 1, "books": m.books })).collect();
     Ok(json!({
         "year": year,
         "books": s.books,
-        "films": s.films,
-        "series": s.series,
-        "episodes": s.episodes,
         "dropped": s.dropped,
         "pages": s.pages,
         "audio_hours": hours(s.audio_minutes),
-        "screen_hours": hours(s.screen_minutes),
         "reading_hours": hours(reading_minutes(shelf, year)),
         "avg_rating": s.avg_rating,
         "months": months,
         "genres": s.genres.iter().map(|c| json!({ "name": c.name, "n": c.n })).collect::<Vec<_>>(),
         "authors": s.authors.iter().map(|c| json!({ "name": c.name, "n": c.n })).collect::<Vec<_>>(),
-        "best": s.best.iter().filter_map(name).collect::<Vec<_>>(),
-        "goal": { "books": s.goal.books, "screen": s.goal.screen },
+        "best": s.best.as_ref().and_then(name),
+        "goal": s.goal.books,
         "books_left": s.books_left
     }))
 }
@@ -653,16 +573,14 @@ fn quotes(store: &Store, shelf: &Shelf, args: &Value) -> ToolResult<Value> {
 
 // ——— Запись ———
 
-/// Из найденного в каталоге — то же произведение: тот же вид (книга или кино), то же название
-/// (или оригинальное) и, если авторы известны, хоть одна общая фамилия.
-pub fn pick_candidate<'a>(found: &'a [Candidate], kind: Kind, title: &str, creators: &[String]) -> Option<&'a Candidate> {
+/// Из найденного в каталоге — та же книга: то же название (или оригинальное) и, если авторы известны,
+/// хоть одна общая фамилия.
+pub fn pick_candidate<'a>(found: &'a [Candidate], title: &str, creators: &[String]) -> Option<&'a Candidate> {
     let want = norm(title);
     if want.is_empty() {
         return None;
     }
-    let fits = |c: &&Candidate| same_family(c.kind, kind) && [Some(&c.title), c.original.as_ref()].into_iter().flatten().any(|n| norm(n) == want) && same_people(&c.creators, creators);
-    // Сначала — точно того же вида (сериал среди фильмов).
-    found.iter().filter(fits).find(|c| c.kind == kind).or_else(|| found.iter().find(fits))
+    found.iter().find(|c| [Some(&c.title), c.original.as_ref()].into_iter().flatten().any(|n| norm(n) == want) && same_people(&c.creators, creators))
 }
 
 /// Как подписать обложку: «FantLab · АСТ, 2021».
@@ -674,7 +592,6 @@ pub fn plan(store: &Store, today: Date, name: &str, args: &Value, lookup: Option
     match name {
         "add_title" => add_title(store, today, args, lookup),
         "update_title" => update_title(store, today, args),
-        "mark_episodes" => mark_episodes(store, today, args),
         "delete_title" => delete_title(store, args),
         "set_goal" => set_goal(store, today, args),
         _ => Err(format!("«{name}» — не инструмент записи")),
@@ -711,7 +628,6 @@ fn check_rating(r: i64, status: Status) -> ToolResult<Option<u8>> {
 }
 
 fn add_title(store: &Store, today: Date, args: &Value, lookup: Option<Lookup>) -> ToolResult<Change> {
-    let kind = kind_of(&need_str(args, "kind")?)?;
     let name = need_str(args, "title")?;
     let creators = arg_strs(args, "creators").unwrap_or_default();
     let status = arg_str(args, "status").map(|s| status_of(&s)).transpose()?.unwrap_or(Status::Want);
@@ -719,7 +635,7 @@ fn add_title(store: &Store, today: Date, args: &Value, lookup: Option<Lookup>) -
     if arg_bool(args, "duplicate") != Some(true) {
         let titles = store.list::<Title>(KIND).map_err(|e| e.to_string())?;
         let want = norm(&name);
-        if let Some(t) = titles.iter().find(|t| same_family(t.kind, kind) && [Some(&t.title), t.original.as_ref()].into_iter().flatten().any(|n| norm(n) == want) && same_people(&t.creators, &creators)) {
+        if let Some(t) = titles.iter().find(|t| [Some(&t.title), t.original.as_ref()].into_iter().flatten().any(|n| norm(n) == want) && same_people(&t.creators, &creators)) {
             return Err(format!(
                 "{} уже на полке (id {}, статус {}). Чтобы изменить её — update_title; чтобы всё-таки добавить ещё одну — повторите с duplicate: true.",
                 named(t),
@@ -728,15 +644,11 @@ fn add_title(store: &Store, today: Date, args: &Value, lookup: Option<Lookup>) -
             ));
         }
     }
-    let lookup = lookup.filter(|l| same_family(l.candidate.kind, kind));
     let mut t = match &lookup {
         Some(l) => l.candidate.to_title(today),
-        None => Title::new(kind, &name, today),
+        None => Title::new(&name, today),
     };
     t.id = crate::new_id().map_err(|e| e.to_string())?;
-    if lookup.is_none() {
-        t.kind = kind;
-    }
     if !creators.is_empty() {
         t.creators = creators;
     }
@@ -745,11 +657,6 @@ fn add_title(store: &Store, today: Date, args: &Value, lookup: Option<Lookup>) -
     }
     if let Some(y) = arg_str(args, "year") {
         t.year = Some(y.chars().take(20).collect());
-    }
-    if t.kind == Kind::Series && t.seasons.is_empty() {
-        if let Some(list) = args.get("seasons").and_then(|v| v.as_array()) {
-            t.seasons = list.iter().enumerate().filter_map(|(i, n)| n.as_u64().map(|n| Season { no: i as u32 + 1, episodes: n.min(2000) as u32, seen: Vec::new() })).collect();
-        }
     }
     if status == Status::Want {
         t.added = on;
@@ -768,11 +675,10 @@ fn add_title(store: &Store, today: Date, args: &Value, lookup: Option<Lookup>) -
     if let Some(n) = arg_str(args, "note") {
         t.note = n;
     }
-    t.format = match (t.kind, arg_str(args, "format")) {
-        (Kind::Book, Some(f)) => Some(format_of(&f)?),
-        (Kind::Book, None) => Some(Format::Paper),
-        _ => None,
-    };
+    t.format = Some(match arg_str(args, "format") {
+        Some(f) => format_of(&f)?,
+        None => Format::Paper,
+    });
     let mut cover = None;
     if let Some(Lookup { cover: Some((mime, data)), label, .. }) = lookup.clone() {
         t.cover = Some(blob_id(&data));
@@ -785,7 +691,7 @@ fn add_title(store: &Store, today: Date, args: &Value, lookup: Option<Lookup>) -
         Some(l) => format!("нашлось в каталогах ({}), но без обложки — её можно выбрать в карточке", l.candidate.sources.join(", ")),
         None => "в каталогах не искали или не нашлось — обложку можно выбрать в карточке «Полки»".into(),
     };
-    let text = format!("Добавлено: {} — {}", named(&t), status_ru(t.kind, t.status));
+    let text = format!("Добавлено: {} — {}", named(&t), status_ru(t.status));
     Ok(Change {
         items: vec![Item { kind: KIND.into(), id: t.id.clone(), before: None, after: Some(value(&t)?) }],
         cover,
@@ -802,7 +708,7 @@ fn update_title(store: &Store, today: Date, args: &Value) -> ToolResult<Change> 
     if let Some(s) = arg_str(args, "status") {
         let s = status_of(&s)?;
         t.set_status(s, arg_date(args, "date", today)?.unwrap_or(today));
-        what.push(format!("статус {}", status_ru(t.kind, s)));
+        what.push(format!("статус {}", status_ru(s)));
     } else if arg_str(args, "date").is_some() {
         return Err("date — дата нового статуса; чтобы поправить даты, передайте started или finished".into());
     }
@@ -843,9 +749,6 @@ fn update_title(store: &Store, today: Date, args: &Value) -> ToolResult<Change> 
         what.push("жанры".into());
     }
     if let Some(f) = arg_str(args, "format") {
-        if t.kind != Kind::Book {
-            return Err("формат бывает только у книги".into());
-        }
         t.format = Some(format_of(&f)?);
         what.push("формат".into());
     }
@@ -859,7 +762,7 @@ fn update_title(store: &Store, today: Date, args: &Value) -> ToolResult<Change> 
     }
     if let Some(x) = arg_strs(args, "creators") {
         t.creators = x;
-        what.push(if t.kind == Kind::Book { "авторы".into() } else { "создатели".into() });
+        what.push("авторы".into());
     }
     if let Some(x) = arg_str(args, "year") {
         t.year = Some(x.chars().take(20).collect());
@@ -871,65 +774,6 @@ fn update_title(store: &Store, today: Date, args: &Value) -> ToolResult<Change> 
     }
     what.dedup();
     let text = format!("Изменено: {} — {}", named(&t), what.join(", "));
-    Ok(Change {
-        items: vec![Item { kind: KIND.into(), id: t.id.clone(), before: Some(value(&before)?), after: Some(value(&t)?) }],
-        cover: None,
-        result: json!({ "title": row(&t, None) }),
-        text,
-    })
-}
-
-/// «1–6», «2, 4, 7».
-fn eps_text(eps: &[u32]) -> String {
-    let mut v = eps.to_vec();
-    v.sort_unstable();
-    v.dedup();
-    if v.len() > 2 && v.windows(2).all(|w| w[1] == w[0] + 1) {
-        return format!("{}–{}", v[0], v[v.len() - 1]);
-    }
-    v.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(", ")
-}
-
-fn mark_episodes(store: &Store, today: Date, args: &Value) -> ToolResult<Change> {
-    let id = need_str(args, "id")?;
-    let before = get_title(store, &id)?;
-    if before.kind != Kind::Series {
-        return Err(format!("{} — не сериал", named(&before)));
-    }
-    if before.seasons.is_empty() {
-        return Err(format!("у {} не указаны сезоны — их можно добавить в карточке «Полки»", named(&before)));
-    }
-    let season = arg_int(args, "season")?.ok_or("нужен параметр season")?;
-    let Some(s) = before.seasons.iter().find(|s| s.no as i64 == season) else {
-        let nos: Vec<String> = before.seasons.iter().map(|s| s.no.to_string()).collect();
-        return Err(format!("у {} нет сезона {season}; есть: {}", named(&before), nos.join(", ")));
-    };
-    let season = s.no;
-    let seen = arg_bool(args, "seen").unwrap_or(true);
-    let on = arg_date(args, "date", today)?.unwrap_or(today);
-    let mut t = before.clone();
-    let eps: Vec<u32> = if arg_bool(args, "all") == Some(true) {
-        t.mark_season(season, seen, on).map_err(|e| e.to_string())?;
-        (1..=s.episodes).collect()
-    } else {
-        let list: Vec<u32> = match (args.get("episodes").and_then(|v| v.as_array()), arg_int(args, "through")?) {
-            (Some(a), _) => a.iter().filter_map(|x| x.as_u64()).map(|x| x as u32).collect(),
-            (None, Some(n)) if n >= 1 => (1..=n as u32).collect(),
-            _ => return Err("укажите episodes (номера серий), through (по какую серию) или all: true".into()),
-        };
-        if list.is_empty() {
-            return Err("пустой список серий".into());
-        }
-        for ep in &list {
-            t.mark_episode(season, *ep, seen, on).map_err(|e| e.to_string())?;
-        }
-        list
-    };
-    let t = ready(t)?;
-    if t == before {
-        return Err(if seen { "эти серии уже отмечены" } else { "эти серии и так не отмечены" }.into());
-    }
-    let text = format!("{}: {}, сезон {season}, серии {} — {}", if seen { "Отмечено" } else { "Снята отметка" }, named(&t), eps_text(&eps), status_ru(t.kind, t.status));
     Ok(Change {
         items: vec![Item { kind: KIND.into(), id: t.id.clone(), before: Some(value(&before)?), after: Some(value(&t)?) }],
         cover: None,
@@ -965,25 +809,15 @@ fn set_goal(store: &Store, today: Date, args: &Value) -> ToolResult<Change> {
             Some(_) => return Err(format!("{key} — от 0 до 1000")),
         })
     };
-    let (books, screen) = (num("books")?, num("screen")?);
-    if books.is_none() && screen.is_none() {
-        return Err("укажите books или screen".into());
-    }
-    if let Some(b) = books {
-        goal.books = b;
-    }
-    if let Some(s) = screen {
-        goal.screen = s;
-    }
+    goal.books = num("books")?.ok_or("укажите books — сколько книг за год (0 — без цели)")?;
     if before.as_ref() == Some(&goal) {
         return Err("цель и так такая".into());
     }
-    let part = |n: Option<u32>, what: &str| n.map_or(format!("{what} — без цели"), |n| format!("{what} — {n}"));
     Ok(Change {
         items: vec![Item { kind: GOAL_KIND.into(), id, before: before.as_ref().map(value).transpose()?, after: Some(value(&goal)?) }],
         cover: None,
-        text: format!("Цель на {year} год: {}, {}", part(goal.books, "книги"), part(goal.screen, "фильмы и сериалы")),
-        result: json!({ "year": year, "books": goal.books, "screen": goal.screen }),
+        text: format!("Цель на {year} год: {}", goal.books.map_or("без цели".into(), |n| format!("книги — {n}"))),
+        result: json!({ "year": year, "books": goal.books }),
     })
 }
 
@@ -1048,7 +882,7 @@ mod tests {
     }
 
     fn sample(st: &mut Store) {
-        let mut a = Title::new(Kind::Book, "Пикник на обочине", d("2026-10-01"));
+        let mut a = Title::new("Пикник на обочине", d("2026-10-01"));
         a.id = "piknik".into();
         a.creators = vec!["Аркадий Стругацкий".into(), "Борис Стругацкий".into()];
         a.set_status(Status::Done, d("2026-11-12"));
@@ -1057,13 +891,14 @@ mod tests {
         a.format = Some(Format::Paper);
         a.pages = Some(256);
         put(st, &a);
-        let mut b = Title::new(Kind::Series, "Во все тяжкие", d("2026-10-15"));
-        b.id = "bb".into();
-        b.original = Some("Breaking Bad".into());
-        b.seasons = [7, 13, 13, 13, 16].iter().enumerate().map(|(i, n)| Season { no: i as u32 + 1, episodes: *n, seen: vec![] }).collect();
+        let mut b = Title::new("Щегол", d("2026-10-15"));
+        b.id = "goldfinch".into();
+        b.original = Some("The Goldfinch".into());
+        b.creators = vec!["Донна Тартт".into()];
         put(st, &b);
-        let mut c = Title::new(Kind::Film, "Оппенгеймер", d("2026-11-10"));
-        c.id = "opp".into();
+        let mut c = Title::new("Лавр", d("2026-11-10"));
+        c.id = "lavr".into();
+        c.creators = vec!["Евгений Водолазкин".into()];
         put(st, &c);
     }
 
@@ -1082,15 +917,14 @@ mod tests {
             assert!(find(t.name).is_some());
         }
         let s = read(&st, today(), "summary", &json!({})).unwrap();
-        assert_eq!(s["counts"]["books"]["done"], 1);
-        assert_eq!(s["counts"]["series"]["want"], 1);
+        assert_eq!(s["counts"]["done"], 1);
+        assert_eq!(s["counts"]["want"], 2);
         assert_eq!(s["this_year"]["books"], 1);
         assert_eq!(s["tags"][0]["name"], "в командировке");
-        let list = read(&st, today(), "shelf", &json!({ "status": "want", "kind": "screen" })).unwrap();
+        let list = read(&st, today(), "shelf", &json!({ "status": "want" })).unwrap();
         assert_eq!(list["total"], 2);
-        let found = read(&st, today(), "shelf", &json!({ "text": "breaking" })).unwrap();
-        assert_eq!(found["titles"][0]["id"], "bb");
-        assert_eq!(found["titles"][0]["episodes"]["total"], 62);
+        let found = read(&st, today(), "shelf", &json!({ "text": "goldfinch" })).unwrap();
+        assert_eq!(found["titles"][0]["id"], "goldfinch");
         let found = read(&st, today(), "shelf", &json!({ "creator": "стругацкий", "year": 2026, "min_rating": 9 })).unwrap();
         assert_eq!(found["total"], 1);
         let one = read(&st, today(), "title", &json!({ "id": "piknik" })).unwrap();
@@ -1098,7 +932,7 @@ mod tests {
         assert_eq!(one["cover"], false);
         assert!(read(&st, today(), "title", &json!({ "id": "нет" })).is_err());
         let y = read(&st, today(), "stats", &json!({ "year": 2026 })).unwrap();
-        assert_eq!(y["best"][0]["title"], "Пикник на обочине");
+        assert_eq!(y["best"]["title"], "Пикник на обочине");
         assert_eq!(read(&st, today(), "quotes", &json!({})).unwrap()["total"], 0);
         assert!(read(&st, today(), "shelf", &json!({ "sort": "random" })).is_err());
     }
@@ -1107,74 +941,68 @@ mod tests {
     fn add_checks_duplicates_and_undo_removes_it() {
         let (_d, mut st) = store();
         sample(&mut st);
-        let dup = plan(&st, today(), "add_title", &json!({ "kind": "book", "title": "пикник на обочине!", "creators": ["Стругацкие"] }), None);
+        let dup = plan(&st, today(), "add_title", &json!({ "title": "пикник на обочине!", "creators": ["Стругацкие"] }), None);
         assert!(dup.unwrap_err().contains("уже на полке"));
-        let c = apply_ok(&mut st, "add_title", json!({ "kind": "book", "title": "Щегол", "creators": ["Донна Тартт"], "tags": ["отпуск"] }));
-        assert!(c.text.contains("Щегол") && c.text.contains("«Хочу»"), "{}", c.text);
+        let c = apply_ok(&mut st, "add_title", json!({ "title": "Тайная история", "creators": ["Донна Тартт"], "tags": ["отпуск"] }));
+        assert!(c.text.contains("Тайная история") && c.text.contains("«Хочу»"), "{}", c.text);
         let id = c.result["id"].as_str().unwrap().to_string();
         let t: Title = st.get(KIND, &id).unwrap().unwrap();
         assert_eq!((t.status, t.format, t.added), (Status::Want, Some(Format::Paper), today()));
         assert!(still_current(&st, &c.items).unwrap());
         undo(&mut st, &c.items).unwrap();
         assert!(st.get::<Title>(KIND, &id).unwrap().is_none(), "«Вернуть» убрало запись");
-        // Прочитано вчера, 8 из 10.
-        let c = apply_ok(&mut st, "add_title", json!({ "kind": "book", "title": "Лавр", "status": "done", "date": "2026-11-14", "rating": 8 }));
+        // Прочитано вчера, 8 из 10, слушал.
+        let c = apply_ok(&mut st, "add_title", json!({ "title": "Сапиенс", "status": "done", "date": "2026-11-14", "rating": 8, "format": "audio" }));
+        assert!(c.text.contains("«Прочитано»"), "{}", c.text);
         let t: Title = st.get(KIND, c.result["id"].as_str().unwrap()).unwrap().unwrap();
-        assert_eq!((t.status, t.finished, t.rating), (Status::Done, Some(d("2026-11-14")), Some(8)));
-        assert!(plan(&st, today(), "add_title", &json!({ "kind": "book", "title": "X", "rating": 5 }), None).unwrap_err().contains("«Хочу»"));
-        assert!(plan(&st, today(), "add_title", &json!({ "kind": "book", "title": "X", "status": "done", "date": "2027-01-01" }), None).unwrap_err().contains("не наступила"));
-        assert!(plan(&st, today(), "add_title", &json!({ "kind": "album", "title": "X" }), None).is_err());
+        assert_eq!((t.status, t.finished, t.rating, t.format), (Status::Done, Some(d("2026-11-14")), Some(8), Some(Format::Audio)));
+        assert!(plan(&st, today(), "add_title", &json!({ "title": "X", "rating": 5 }), None).unwrap_err().contains("«Хочу»"));
+        assert!(plan(&st, today(), "add_title", &json!({ "title": "X", "status": "done", "date": "2027-01-01" }), None).unwrap_err().contains("не наступила"));
+        assert!(plan(&st, today(), "add_title", &json!({ "title": "X", "format": "vinyl" }), None).is_err());
+        assert!(plan(&st, today(), "add_title", &json!({ "creators": ["Кто-то"] }), None).is_err(), "без названия");
     }
 
     #[test]
     fn add_takes_cover_and_details_from_the_catalog() {
         let (_d, mut st) = store();
-        let mut cand = Candidate::new(Kind::Series, "Чернобыль", "ПоискКино");
-        cand.creators = vec!["Юхан Ренк".into()];
-        cand.year = Some("2019".into());
-        cand.seasons = vec![(1, 5)];
-        cand.covers = vec![CoverOption { url: "https://example.org/c.jpg".into(), source: "ПоискКино".into(), edition: "Постер".into() }];
-        let found = vec![Candidate::new(Kind::Film, "Чернобыль: Зона отчуждения", "ПоискКино"), cand.clone()];
-        let picked = pick_candidate(&found, Kind::Series, "чернобыль", &[]).unwrap();
-        assert_eq!(picked.year.as_deref(), Some("2019"));
-        assert!(pick_candidate(&found, Kind::Book, "Чернобыль", &[]).is_none(), "книга — не сериал");
-        assert!(pick_candidate(&found, Kind::Series, "Чернобыль", &["Иван Петров".into()]).is_none(), "другой автор");
+        let mut cand = Candidate::new("Пикник на обочине", "FantLab");
+        cand.creators = vec!["Аркадий Стругацкий".into(), "Борис Стругацкий".into()];
+        cand.year = Some("1972".into());
+        cand.pages = Some(256);
+        cand.covers = vec![CoverOption { url: "https://example.org/c.jpg".into(), source: "FantLab".into(), edition: "АСТ, 2021".into() }];
+        let found = vec![Candidate::new("Пикник на обочине. Сборник", "Google Books"), cand.clone()];
+        let picked = pick_candidate(&found, "пикник на обочине", &["Стругацкие".into()]).unwrap();
+        assert_eq!(picked.year.as_deref(), Some("1972"));
+        assert!(pick_candidate(&found, "Пикник на обочине", &["Иван Петров".into()]).is_none(), "другой автор");
         let jpeg = b"\xFF\xD8\xFF\xE0 cover".repeat(200);
-        let look = Lookup { candidate: cand, cover: Some(("image/jpeg".into(), jpeg.clone())), label: cover_label("ПоискКино", "Постер") };
-        let c = plan(&st, today(), "add_title", &json!({ "kind": "series", "title": "Чернобыль", "status": "want" }), Some(look)).unwrap();
+        let look = Lookup { candidate: cand, cover: Some(("image/jpeg".into(), jpeg.clone())), label: cover_label("FantLab", "АСТ, 2021") };
+        let c = plan(&st, today(), "add_title", &json!({ "title": "Пикник на обочине", "status": "want" }), Some(look)).unwrap();
         apply(&mut st, &c).unwrap();
         let t: Title = st.get(KIND, c.result["id"].as_str().unwrap()).unwrap().unwrap();
-        assert_eq!((t.episodes_total(), t.year.as_deref(), t.cover_source.as_deref()), (5, Some("2019"), Some("ПоискКино · Постер")));
+        assert_eq!((t.pages, t.year.as_deref(), t.cover_source.as_deref()), (Some(256), Some("1972"), Some("FantLab · АСТ, 2021")));
         assert_eq!(t.cover.as_deref(), Some(blob_id(&jpeg).as_str()));
         assert!(st.blob(&blob_id(&jpeg)).unwrap().is_some(), "снимок обложки в базе");
-        assert!(c.result["catalog"].as_str().unwrap().contains("ПоискКино"));
+        assert!(c.result["catalog"].as_str().unwrap().contains("FantLab"));
     }
 
     #[test]
-    fn update_mark_delete_goal_and_undo_rules() {
+    fn update_delete_goal_and_undo_rules() {
         let (_d, mut st) = store();
         sample(&mut st);
         let c = apply_ok(&mut st, "update_title", json!({ "id": "piknik", "genres": ["Фантастика", "Классика"] }));
         assert!(c.text.contains("жанры"), "{}", c.text);
         assert_eq!(st.get::<Title>(KIND, "piknik").unwrap().unwrap().genres, ["Фантастика", "Классика"]);
-        let c = apply_ok(&mut st, "update_title", json!({ "id": "opp", "status": "done", "rating": 9, "add_tags": ["с семьёй"] }));
-        assert!(c.text.contains("оценка 9 из 10"), "{}", c.text);
-        let t: Title = st.get(KIND, "opp").unwrap().unwrap();
+        let c = apply_ok(&mut st, "update_title", json!({ "id": "lavr", "status": "done", "rating": 9, "add_tags": ["с семьёй"] }));
+        assert!(c.text.contains("оценка 9 из 10") && c.text.contains("«Прочитано»"), "{}", c.text);
+        let t: Title = st.get(KIND, "lavr").unwrap().unwrap();
         assert_eq!((t.status, t.finished, t.rating, t.tags.clone()), (Status::Done, Some(today()), Some(9), vec!["с семьёй".to_string()]));
-        assert!(plan(&st, today(), "update_title", &json!({ "id": "opp", "rating": 9 }), None).unwrap_err().contains("ничего не изменилось"));
+        assert!(plan(&st, today(), "update_title", &json!({ "id": "lavr", "rating": 9 }), None).unwrap_err().contains("ничего не изменилось"));
         // После Claude запись поправили в «Полке» — отменить нельзя.
         let mut edited = t.clone();
-        edited.note = "Сильный фильм".into();
+        edited.note = "Перечитать".into();
         put(&mut st, &edited);
         assert!(!still_current(&st, &c.items).unwrap());
-
-        let c = apply_ok(&mut st, "mark_episodes", json!({ "id": "bb", "season": 1, "all": true }));
-        assert!(c.text.contains("сезон 1, серии 1–7") && c.text.contains("«Смотрю»"), "{}", c.text);
-        apply_ok(&mut st, "mark_episodes", json!({ "id": "bb", "season": 2, "through": 3 }));
-        let t: Title = st.get(KIND, "bb").unwrap().unwrap();
-        assert_eq!((t.episodes_seen(), t.status), (10, Status::Doing));
-        assert!(plan(&st, today(), "mark_episodes", &json!({ "id": "bb", "season": 9, "all": true }), None).unwrap_err().contains("нет сезона 9"));
-        assert!(plan(&st, today(), "mark_episodes", &json!({ "id": "piknik", "season": 1, "all": true }), None).unwrap_err().contains("не сериал"));
+        assert!(plan(&st, today(), "mark_episodes", &json!({ "id": "lavr", "season": 1 }), None).is_err(), "серий больше нет");
 
         let c = apply_ok(&mut st, "delete_title", json!({ "id": "piknik" }));
         assert!(st.get::<Title>(KIND, "piknik").unwrap().is_none());
@@ -1186,14 +1014,10 @@ mod tests {
         assert_eq!(st.get::<Goal>(GOAL_KIND, "2026").unwrap().unwrap().books, Some(24));
         assert!(c.text.contains("книги — 24"), "{}", c.text);
         assert!(plan(&st, today(), "set_goal", &json!({ "books": 24 }), None).unwrap_err().contains("и так"));
+        assert!(plan(&st, today(), "set_goal", &json!({}), None).is_err());
         undo(&mut st, &c.items).unwrap();
         assert_eq!(st.get::<Goal>(GOAL_KIND, "2026").unwrap(), None, "цели не было — и снова нет");
-    }
-
-    #[test]
-    fn episode_ranges_read_well() {
-        assert_eq!(eps_text(&[3, 1, 2, 4]), "1–4");
-        assert_eq!(eps_text(&[2, 4, 7]), "2, 4, 7");
-        assert_eq!(eps_text(&[5]), "5");
+        let c = apply_ok(&mut st, "set_goal", json!({ "books": 0, "year": 2025 }));
+        assert!(c.text.contains("без цели"), "{}", c.text);
     }
 }

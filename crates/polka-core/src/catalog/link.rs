@@ -1,11 +1,10 @@
-//! Добавление по ссылке: страница книги или фильма (Литрес, LiveLib, Лабиринт, Читай-город,
-//! Кинопоиск и другие). Сначала разметка schema.org (JSON-LD), затем Open Graph.
+//! Добавление по ссылке: страница книги (Литрес, LiveLib, Лабиринт, Читай-город и другие).
+//! Сначала разметка schema.org (JSON-LD), затем Open Graph. Страницы фильмов и сериалов не берём.
 
 use super::http::{status_error, Http};
 use super::{clean_text, year_in, Candidate, CoverOption};
 use crate::error::{Error, Result};
 use crate::isbn;
-use crate::model::Kind;
 use serde_json::Value;
 
 pub const NAME: &str = "Ссылка";
@@ -19,29 +18,10 @@ pub fn from_link(http: &dyn Http, url: &str) -> Result<Candidate> {
     if !r.ok() {
         return Err(status_error(host(url), r.status));
     }
-    parse_page(&r.text(), url).ok_or_else(|| Error::NotFound("на странице не нашлось ни названия, ни обложки — добавьте вручную".into()))
+    parse_page(&r.text(), url).ok_or_else(|| Error::NotFound("на странице не нашлось книги — добавьте вручную".into()))
 }
 
-/// Номер фильма или сериала из адреса Кинопоиска: kinopoisk.ru/film/41519/, /series/404900/.
-/// Страницы Кинопоиска программе не отдаются, поэтому данные берутся из ПоискКино по этому номеру.
-pub fn kinopoisk_id(url: &str) -> Option<String> {
-    let rest = url.trim().split_once("://")?.1;
-    let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
-    let host = host.rsplit('@').next()?.split(':').next()?.to_ascii_lowercase();
-    if host != "kinopoisk.ru" && !host.ends_with(".kinopoisk.ru") {
-        return None;
-    }
-    let mut parts = path.split(['?', '#']).next()?.split('/').filter(|p| !p.is_empty());
-    while let Some(p) = parts.next() {
-        if p == "film" || p == "series" {
-            let id = parts.next()?;
-            return (!id.is_empty() && id.len() <= 10 && id.bytes().all(|b| b.is_ascii_digit())).then(|| id.to_string());
-        }
-    }
-    None
-}
-
-/// Первая ссылка в тексте из «Поделиться»: «Посмотрите «Брат» на Кинопоиске https://…».
+/// Первая ссылка в тексте из «Поделиться»: «Пикник на обочине (https://www.litres.ru/…)».
 pub fn link_in(text: &str) -> Option<&str> {
     let start = text.find("https://").or_else(|| text.find("http://"))?;
     let tail = &text[start..];
@@ -54,7 +34,7 @@ fn host(url: &str) -> &str {
     url.split("://").nth(1).and_then(|r| r.split('/').next()).unwrap_or("сайт")
 }
 
-/// Разобрать страницу: JSON-LD (Book, Movie, TVSeries), иначе метки Open Graph.
+/// Разобрать страницу: JSON-LD (Book, Audiobook), иначе метки Open Graph.
 pub fn parse_page(html: &str, url: &str) -> Option<Candidate> {
     let source = host(url).trim_start_matches("www.").to_string();
     for block in ld_blocks(html) {
@@ -137,19 +117,12 @@ fn absolute(img: &str, page: &str) -> String {
 
 fn from_ld(v: &Value, source: &str, url: &str) -> Option<Candidate> {
     for o in ld_objects(v) {
-        let t = types(o);
-        let kind = if t.iter().any(|x| x == "Book" || x == "Audiobook") {
-            Kind::Book
-        } else if t.iter().any(|x| x == "Movie") {
-            Kind::Film
-        } else if t.iter().any(|x| x == "TVSeries") {
-            Kind::Series
-        } else {
+        if !types(o).iter().any(|x| x == "Book" || x == "Audiobook") {
             continue;
-        };
+        }
         let Some(name) = o["name"].as_str().map(|s| clean_text(s, 300)).filter(|s| !s.is_empty()) else { continue };
-        let mut c = Candidate::new(kind, &name, source);
-        c.creators = if kind == Kind::Book { names(&o["author"]) } else { names(&o["director"]) };
+        let mut c = Candidate::new(&name, source);
+        c.creators = names(&o["author"]);
         c.isbn = o["isbn"].as_str().and_then(isbn::normalize);
         c.pages = o["numberOfPages"].as_u64().map(|n| n as u32).or_else(|| o["numberOfPages"].as_str().and_then(|s| s.trim().parse().ok()));
         c.year = o["datePublished"].as_str().or(o["copyrightYear"].as_str()).and_then(year_in).or_else(|| o["copyrightYear"].as_u64().map(|y| y.to_string()));
@@ -210,19 +183,18 @@ fn from_og(html: &str, source: &str, url: &str) -> Option<Candidate> {
     let title = get("og:title")?;
     // «Название — Автор | Магазин»: имя сайта отрезаем.
     let title = clean_text(title.split(" | ").next().unwrap_or(&title), 300);
-    let kind = match get("og:type").as_deref() {
-        Some("video.movie") => Kind::Film,
-        Some("video.tv_show") | Some("video.episode") => Kind::Series,
-        _ => Kind::Book,
-    };
-    let mut c = Candidate::new(kind, &title, source);
+    // Страница фильма или сериала — не книга.
+    if get("og:type").is_some_and(|t| t.starts_with("video")) {
+        return None;
+    }
+    let mut c = Candidate::new(&title, source);
     if let Some(a) = get("book:author").or_else(|| get("author")) {
         if !a.starts_with("http") {
             c.creators = a.split(',').map(|x| clean_text(x, 120)).filter(|x| !x.is_empty()).collect();
         }
     }
     c.isbn = get("book:isbn").and_then(|s| isbn::normalize(&s));
-    c.year = get("book:release_date").or_else(|| get("video:release_date")).and_then(|s| year_in(&s));
+    c.year = get("book:release_date").and_then(|s| year_in(&s));
     c.about = get("og:description").map(|s| clean_text(&s, 600));
     if let Some(img) = get("og:image").or_else(|| get("og:image:url")).or_else(|| get("og:image:secure_url")) {
         c.covers.push(CoverOption { url: absolute(&img, url), source: source.to_string(), edition: String::new() });
@@ -285,25 +257,8 @@ mod tests {
     use crate::catalog::http::fake::Fake;
 
     #[test]
-    fn kinopoisk_numbers_from_addresses() {
-        for (url, id) in [
-            ("https://www.kinopoisk.ru/film/41519/", Some("41519")),
-            ("https://kinopoisk.ru/series/404900/?utm_source=share", Some("404900")),
-            ("https://m.kinopoisk.ru/film/41519", Some("41519")),
-            ("http://www.kinopoisk.ru/film/41519/watch/#t", Some("41519")),
-            ("https://www.kinopoisk.ru/name/7760/", None),
-            ("https://hd.kinopoisk.ru/film/4f1e2d", None),
-            ("https://kinopoisk.ru.evil.example/film/1/", None),
-            ("https://evil.example/kinopoisk.ru/film/1/", None),
-            ("https://www.kinopoisk.ru/film/../1", None),
-        ] {
-            assert_eq!(kinopoisk_id(url).as_deref(), id, "{url}");
-        }
-    }
-
-    #[test]
     fn link_in_shared_text() {
-        assert_eq!(link_in("Посмотрите «Брат» на Кинопоиске https://www.kinopoisk.ru/film/41519/"), Some("https://www.kinopoisk.ru/film/41519/"));
+        assert_eq!(link_in("Советую «Лавр» https://www.labirint.ru/books/1/"), Some("https://www.labirint.ru/books/1/"));
         assert_eq!(link_in("Пикник на обочине (https://www.litres.ru/book/piknik-6155088/)."), Some("https://www.litres.ru/book/piknik-6155088/"));
         assert_eq!(link_in("https://www.livelib.ru/book/1, советую"), Some("https://www.livelib.ru/book/1"));
         assert_eq!(link_in("без ссылки"), None);
@@ -337,6 +292,13 @@ mod tests {
         assert_eq!(c.creators, vec!["Евгений Водолазкин".to_string()]);
         assert_eq!(c.covers[0].url, "https://img.example/lavr.jpg");
         assert_eq!(c.about.as_deref(), Some("Роман «Лавр»"));
+    }
+
+    #[test]
+    fn film_pages_are_not_books() {
+        let movie = r#"<script type="application/ld+json">{"@type":"Movie","name":"Брат"}</script>
+            <meta property="og:type" content="video.movie"><meta property="og:title" content="Брат">"#;
+        assert!(parse_page(movie, "https://www.kinopoisk.ru/film/41519/").is_none());
     }
 
     #[test]

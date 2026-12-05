@@ -5,7 +5,7 @@ use super::http::{enc, status_error, Http};
 use super::{strs, Candidate, CoverOption};
 use crate::error::Result;
 use crate::isbn;
-use crate::model::{Kind, SourceRef};
+use crate::model::{SourceRef};
 use serde_json::Value;
 
 pub const NAME: &str = "Open Library";
@@ -36,7 +36,7 @@ fn parse_doc(d: &Value) -> Option<Candidate> {
     if title.is_empty() {
         return None;
     }
-    let mut c = Candidate::new(Kind::Book, title, NAME);
+    let mut c = Candidate::new(title, NAME);
     c.creators = strs(&d["author_name"]).into_iter().take(4).collect();
     c.year = d["first_publish_year"].as_i64().map(|y| y.to_string());
     c.isbn = strs(&d["isbn"]).iter().find_map(|s| isbn::normalize(s));
@@ -64,7 +64,7 @@ pub fn by_isbn(http: &dyn Http, isbn13: &str) -> Result<Vec<Candidate>> {
     let v = r.json()?;
     let Some(b) = v.get(format!("ISBN:{isbn13}")) else { return Ok(Vec::new()) };
     let Some(title) = b["title"].as_str() else { return Ok(Vec::new()) };
-    let mut c = Candidate::new(Kind::Book, title, NAME);
+    let mut c = Candidate::new(title, NAME);
     c.creators = b["authors"].as_array().map(|a| a.iter().filter_map(|x| x["name"].as_str().map(String::from)).collect()).unwrap_or_default();
     c.publisher = b["publishers"].as_array().and_then(|a| a.first()).and_then(|p| p["name"].as_str()).map(String::from);
     c.year = b["publish_date"].as_str().and_then(super::year_in);

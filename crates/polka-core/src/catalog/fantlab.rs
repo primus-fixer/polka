@@ -9,7 +9,7 @@ use super::http::{enc, status_error, Http};
 use super::{clean_text, edition_label, year_in, Candidate, CoverOption};
 use crate::error::Result;
 use crate::isbn;
-use crate::model::{Kind, SourceRef};
+use crate::model::{SourceRef};
 use serde_json::Value;
 
 pub const NAME: &str = "FantLab";
@@ -62,7 +62,7 @@ fn people(s: &str) -> Vec<String> {
 fn parse_edition(e: &Value) -> Option<Candidate> {
     let id = field(e, &["edition_id"]).filter(|id| id.bytes().all(|b| b.is_ascii_digit()))?;
     let title = field(e, &["name", "edition_name", "title", "rusname"])?;
-    let mut c = Candidate::new(Kind::Book, &clean_text(&title, 300), NAME);
+    let mut c = Candidate::new(&clean_text(&title, 300), NAME);
     if let Some(a) = field(e, &["autors", "authors", "autor", "author"]) {
         c.creators = people(&a);
     }

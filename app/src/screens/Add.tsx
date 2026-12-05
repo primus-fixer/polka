@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Nav } from '../App';
-import { api, isMobileApp, message, photoToDataUrl, scanIsbn, type BookFormat, type Candidate, type CoverOption, type Found, type Kind, type Status, type Title } from '../api';
+import { api, isMobileApp, message, photoToDataUrl, scanIsbn, type BookFormat, type Candidate, type CoverOption, type Found, type Status, type Title } from '../api';
 import { plural, todayIso } from '../format';
 import { parseShared } from '../share';
 import { sameTitle } from '../translit';
@@ -10,14 +10,13 @@ import { BOOK_ACCEPT, FORMATS, STATUS } from './Card';
 const coverLabel = (o: CoverOption) => [o.source, o.edition].filter(Boolean).join(' · ');
 
 /** Уже на полке: то же название без регистра, «ё», знаков — и как бы ни было набрано, кириллицей или латиницей. */
-export function onShelf(titles: Title[], c: Pick<Candidate, 'title' | 'kind' | 'original'>): Title | undefined {
+export function onShelf(titles: Title[], c: Pick<Candidate, 'title' | 'original'>): Title | undefined {
   const names = [c.title, c.original].filter((x): x is string => !!x);
-  return titles.find((t) => (t.kind === 'book') === (c.kind === 'book') && [t.title, t.original].some((x) => !!x && names.some((n) => sameTitle(x, n))));
+  return titles.find((t) => [t.title, t.original].some((x) => !!x && names.some((n) => sameTitle(x, n))));
 }
 
 export default function Add({ titles, nav, replace, shared }: { titles: Title[]; nav: Nav; replace?: Title; shared?: string }) {
-  const [kind, setKind] = useState<'book' | 'film'>(replace && replace.kind !== 'book' ? 'film' : 'book');
-  const [query, setQuery] = useState(replace ? [replace.title, replace.kind === 'book' ? replace.creators[0] : ''].filter(Boolean).join(' ') : '');
+  const [query, setQuery] = useState(replace ? [replace.title, replace.creators[0]].filter(Boolean).join(' ') : '');
   const [found, setFound] = useState<Found | null>(null);
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState<'search' | 'link'>('search');
@@ -26,12 +25,12 @@ export default function Add({ titles, nav, replace, shared }: { titles: Title[];
   const [manual, setManual] = useState(false);
   const bookInput = useRef<HTMLInputElement>(null);
 
-  const search = async (q = query, k = kind) => {
+  const search = async (q = query) => {
     if (q.trim().length < 2) return;
     setBusy(true);
     setFound(null);
     try {
-      setFound(await api.search(k, q));
+      setFound(await api.search(q));
     } catch (e) {
       nav.toast(message(e));
     } finally {
@@ -39,20 +38,22 @@ export default function Add({ titles, nav, replace, shared }: { titles: Title[];
     }
   };
 
-  // Смена обложки: сразу ищем ту же книгу или фильм. «Поделиться»: сразу берём ссылку или ищем по названию.
+  // Смена обложки: сразу ищем ту же книгу. «Поделиться»: сразу берём ссылку или ищем по названию;
+  // ссылку на кино не открываем — название остаётся в поиске (вдруг нужна книга, по которой снят фильм).
   useEffect(() => {
     if (replace) search();
     if (shared) {
       const s = parseShared(shared);
-      const k = s.kind ?? 'book';
-      setKind(k);
-      if (s.url) {
+      if (s.film) {
+        setQuery(s.title);
+        nav.toast('Это ссылка на кино, а в «Полке» — только книги');
+      } else if (s.url) {
         setMode('link');
         setUrl(s.url);
-        byLink(s.url, s.title, k);
+        byLink(s.url, s.title);
       } else if (s.title) {
         setQuery(s.title);
-        search(s.title, k);
+        search(s.title);
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -74,14 +75,14 @@ export default function Add({ titles, nav, replace, shared }: { titles: Title[];
     try {
       const code = await scanIsbn();
       setQuery(code);
-      await search(code, 'book');
+      await search(code);
     } catch (e) {
       nav.toast(message(e));
     }
   };
 
   /** По ссылке; не открылась, а название известно (из «Поделиться») — ищем по нему в каталогах. */
-  const byLink = async (u = url, fallback = '', k = kind) => {
+  const byLink = async (u = url, fallback = '') => {
     setBusy(true);
     try {
       setPick(await api.fromLink(u));
@@ -92,7 +93,7 @@ export default function Add({ titles, nav, replace, shared }: { titles: Title[];
         nav.toast(`${message(e)}. Ищу по названию «${fallback}»`);
         setMode('search');
         setQuery(fallback);
-        await search(fallback, k);
+        await search(fallback);
       } else {
         nav.toast(message(e));
       }
@@ -101,7 +102,7 @@ export default function Add({ titles, nav, replace, shared }: { titles: Title[];
 
   const startManual = () => {
     setManual(true);
-    setPick({ kind: kind === 'book' ? 'book' : 'film', title: query.trim(), creators: [], genres: [], covers: [], sources: [], seasons: [], refs: [] });
+    setPick({ title: query.trim(), creators: [], genres: [], covers: [], sources: [], refs: [] });
   };
 
   if (pick)
@@ -123,22 +124,7 @@ export default function Add({ titles, nav, replace, shared }: { titles: Title[];
 
   return (
     <div className="stack">
-      <Header title={replace ? 'Другая обложка' : 'Добавить'} onBack={nav.back} backLabel="Закрыть" />
-      {!replace && (
-        <Seg
-          cols
-          label="Что добавляем"
-          value={kind}
-          options={[
-            ['book', 'Книга'],
-            ['film', 'Фильм или сериал'],
-          ]}
-          onChange={(k) => {
-            setKind(k);
-            setFound(null);
-          }}
-        />
-      )}
+      <Header title={replace ? 'Другая обложка' : 'Добавить книгу'} onBack={nav.back} backLabel="Закрыть" />
 
       {mode === 'search' ? (
         <form
@@ -153,7 +139,7 @@ export default function Add({ titles, nav, replace, shared }: { titles: Title[];
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={kind === 'book' ? 'Название, автор или ISBN' : 'Название фильма или сериала'}
+            placeholder="Название, автор или ISBN"
             aria-label="Поиск"
             enterKeyHint="search"
             autoFocus={!replace && !isMobileApp}
@@ -171,7 +157,7 @@ export default function Add({ titles, nav, replace, shared }: { titles: Title[];
           }}
         >
           <Icon name="link" style={{ color: 'var(--ink2)', flex: 'none' }} />
-          <input type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://… страница книги или фильма" aria-label="Ссылка на страницу" />
+          <input type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://… страница книги" aria-label="Ссылка на страницу" />
           <button type="submit" className="btn primary small" disabled={busy || !url.trim()}>
             Взять
           </button>
@@ -180,7 +166,7 @@ export default function Add({ titles, nav, replace, shared }: { titles: Title[];
 
       {!replace && (
         <div className="methods">
-          {kind === 'book' && isMobileApp && (
+          {isMobileApp && (
             <button type="button" onClick={scan}>
               <Icon name="barcode" />
               <span>Штрихкод</span>
@@ -194,12 +180,10 @@ export default function Add({ titles, nav, replace, shared }: { titles: Title[];
             <Icon name="pencil" />
             <span>Вручную</span>
           </button>
-          {kind === 'book' && (
-            <button type="button" onClick={() => bookInput.current?.click()}>
-              <Icon name="file" />
-              <span>Файл книги</span>
-            </button>
-          )}
+          <button type="button" onClick={() => bookInput.current?.click()}>
+            <Icon name="file" />
+            <span>Файл книги</span>
+          </button>
           <input
             ref={bookInput}
             type="file"
@@ -221,10 +205,10 @@ export default function Add({ titles, nav, replace, shared }: { titles: Title[];
           <h2 className="sec">{found.results.length ? 'Нашлось' : 'Ничего не нашлось'}</h2>
           {found.results.map((c, i) => (
             <button key={`${c.title}-${i}`} type="button" className="result-row" onClick={() => choose(c)} disabled={busy}>
-              <Cover t={{ title: c.title, kind: c.kind, creators: c.creators, year: c.year ?? undefined }} size="mini" src={c.covers[0]?.url ?? null} />
+              <Cover t={{ title: c.title, creators: c.creators }} size="mini" src={c.covers[0]?.url ?? null} />
               <span className="lines">
                 <span className="title wrap">{c.title}</span>
-                <span className="sub">{[c.creators.slice(0, 2).join(', '), c.year, c.kind === 'series' ? 'сериал' : c.kind === 'film' ? 'фильм' : ''].filter(Boolean).join(' · ')}</span>
+                <span className="sub">{[c.creators.slice(0, 2).join(', '), c.year].filter(Boolean).join(' · ')}</span>
                 <span className="small muted3">
                   {[c.covers.length ? plural(c.covers.length, 'обложка', 'обложки', 'обложек') : 'без обложки', c.sources.join(', ')].join(' · ')}
                 </span>
@@ -234,11 +218,7 @@ export default function Add({ titles, nav, replace, shared }: { titles: Title[];
             </button>
           ))}
           {found.failed.length > 0 && <p className="small warn-text">{found.failed.map((f) => (f.message.startsWith(f.source) ? f.message : `${f.source}: ${f.message}`)).join(' · ')}</p>}
-          <p className="small muted foot-note">
-            {kind === 'book'
-              ? 'Ищем сразу в Open Library, Google Books и FantLab. Не нашлось — добавьте по ссылке или вручную.'
-              : 'Данные, рейтинги и постеры — из ПоискКино по вашему ключу. Не нашлось — добавьте вручную.'}
-          </p>
+          <p className="small muted foot-note">Ищем сразу в Open Library, Google Books и FantLab. Не нашлось — добавьте по ссылке или вручную.</p>
         </section>
       )}
     </div>
@@ -261,7 +241,6 @@ function Pick({ candidate, manual, titles, nav, replace, status0 = 'done', onBac
   const [busy, setBusy] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const knownTags = useMemo(() => [...new Set(titles.flatMap((x) => x.tags))].sort((a, b) => a.localeCompare(b)), [titles]);
-  const isBook = c.kind === 'book';
   const chosen = options.find((o) => o.url === sel) ?? null;
   // Выбранная обложка не загрузилась — берём следующую.
   useEffect(() => {
@@ -295,7 +274,7 @@ function Pick({ candidate, manual, titles, nav, replace, status0 = 'done', onBac
         c,
         sel !== 'photo' && chosen ? chosen.url : null,
         sel !== 'photo' && chosen ? coverLabel(chosen) : null,
-        { status, date, rating: status === 'done' || status === 'dropped' ? rating : null, format: isBook ? format : null, tags },
+        { status, date, rating: status === 'done' || status === 'dropped' ? rating : null, format, tags },
       );
       if (sel === 'photo' && photo) t = await api.setCoverPhoto(t.id, photo);
       nav.update(t);
@@ -310,34 +289,22 @@ function Pick({ candidate, manual, titles, nav, replace, status0 = 'done', onBac
   };
 
   const [bg, fg] = palette(c.title || 'Полка');
-  const dateLabel = status === 'want' ? 'Добавлено' : status === 'doing' ? 'Начато' : status === 'dropped' ? 'Брошено' : isBook ? 'Прочитано' : 'Просмотрено';
+  const dateLabel = status === 'want' ? 'Добавлено' : status === 'doing' ? 'Начато' : status === 'dropped' ? 'Брошено' : 'Прочитано';
 
   return (
     <div className="stack pick">
-      <Header title={replace ? 'Выбор обложки' : c.title || 'Новая запись'} onBack={onBack} backLabel="Назад к поиску" />
+      <Header title={replace ? 'Выбор обложки' : c.title || 'Новая книга'} onBack={onBack} backLabel="Назад к поиску" />
 
-      {!replace && onShelf(titles, c) && <p className="small warn-text">Такая запись уже есть на полке — сохранится ещё одна.</p>}
+      {!replace && onShelf(titles, c) && <p className="small warn-text">Такая книга уже есть на полке — сохранится ещё одна.</p>}
 
       {manual ? (
         <div className="edit-box">
-          <Seg
-            cols
-            small
-            label="Что это"
-            value={c.kind}
-            options={[
-              ['book', 'Книга'],
-              ['film', 'Фильм'],
-              ['series', 'Сериал'],
-            ]}
-            onChange={(k: Kind) => setC({ ...c, kind: k })}
-          />
           <label className="field">
             <span>Название</span>
             <input value={c.title} onChange={(e) => setC({ ...c, title: e.target.value })} maxLength={300} required />
           </label>
           <label className="field">
-            <span>{isBook ? 'Авторы, через запятую' : c.kind === 'film' ? 'Режиссёр' : 'Создатели'}</span>
+            <span>Авторы, через запятую</span>
             <input value={c.creators.join(', ')} onChange={(e) => setC({ ...c, creators: e.target.value.split(',').map((x) => x.trimStart()) })} />
           </label>
           <label className="field">
@@ -351,7 +318,7 @@ function Pick({ candidate, manual, titles, nav, replace, status0 = 'done', onBac
 
       <section className="stack-s">
         <div className="sec-head">
-          <h2 className="sec">{c.kind === 'book' ? 'Обложка' : 'Постер'}</h2>
+          <h2 className="sec">Обложка</h2>
           <span className="small muted">{options.length ? plural(options.length, 'вариант', 'варианта', 'вариантов') : 'вариантов нет'}</span>
         </div>
         <div className="strip">
@@ -418,12 +385,10 @@ function Pick({ candidate, manual, titles, nav, replace, status0 = 'done', onBac
             </section>
           )}
 
-          {isBook && (
-            <section className="stack-s">
-              <h2 className="label">Формат</h2>
-              <Seg cols small label="Формат" value={format} options={FORMATS} onChange={setFormat} />
-            </section>
-          )}
+          <section className="stack-s">
+            <h2 className="label">Формат</h2>
+            <Seg cols small label="Формат" value={format} options={FORMATS} onChange={setFormat} />
+          </section>
 
           <section className="stack-s">
             <h2 className="label">Метки</h2>

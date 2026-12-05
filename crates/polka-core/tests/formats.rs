@@ -12,7 +12,7 @@ use polka_core::backup::{self, BackupKey, Kdf, MadeBy, Reader};
 use polka_core::cloud::{self, CloudKey, Dir, MemCloud, Round, State};
 use polka_core::db::{blob_id, Store};
 use polka_core::files::{self, BookFile, BACKUP_KEY, FILE, SYNC_KEY};
-use polka_core::model::{Format, Kind, Season, Seen, Status, Title, KIND};
+use polka_core::model::{Format, Status, Title, KIND};
 use polka_core::pairing::{self, Invite};
 use polka_core::reader::{BookFormat, Mark, Reading, MARK, READING};
 use polka_core::stats::{Goal, GOAL_KIND};
@@ -264,14 +264,14 @@ fn make_fixtures() {
     let tmp = tempfile::tempdir().unwrap();
     let db = tmp.path().join("polka.db");
 
-    // Полка: книга с обложкой больше куска копии (1 МБ), фильм с маленькой обложкой, сериал с сезонами,
+    // Полка: книга с обложкой больше куска копии (1 МБ), аудиокнига с маленькой обложкой, книга «Читаю»,
     // удалённая запись, цель на год, настройка, файл книги, место чтения и цитата.
     let mut store = Store::open(&db, &DB_KEY, DEVICE).unwrap();
     store.set_books_dir(tmp.path().join("books"));
     let big = store.put_blob("image/jpeg", &jpeg(1_100_000, 9)).unwrap();
     let small = store.put_blob("image/jpeg", &jpeg(40_000, 7)).unwrap();
 
-    let mut book = Title::new(Kind::Book, "Пикник на обочине", day("2026-10-01"));
+    let mut book = Title::new("Пикник на обочине", day("2026-10-01"));
     book.id = "a".into();
     book.creators = vec!["Аркадий Стругацкий".into(), "Борис Стругацкий".into()];
     book.year = Some("1972".into());
@@ -286,27 +286,30 @@ fn make_fixtures() {
     book.genres = vec!["Фантастика".into()];
     book.format = Some(Format::Paper);
     book.pages = Some(256);
-    let mut film = Title::new(Kind::Film, "Сталкер", day("2026-11-05"));
-    film.id = "b".into();
-    film.creators = vec!["Андрей Тарковский".into()];
-    film.year = Some("1979".into());
-    film.cover = Some(small);
-    film.minutes = Some(163);
-    film.kp = Some(8.1);
-    film.imdb = Some(8.0);
-    let mut series = Title::new(Kind::Series, "Чернобыль", day("2026-11-06"));
-    series.id = "c".into();
-    series.status = Status::Doing;
-    series.started = Some(day("2026-11-07"));
-    series.seasons = vec![Season { no: 1, episodes: 5, seen: vec![Seen { ep: 1, on: day("2026-11-07") }, Seen { ep: 2, on: day("2026-11-08") }] }];
-    for t in [&book, &film, &series] {
+    let mut audio = Title::new("Сапиенс", day("2026-11-05"));
+    audio.id = "b".into();
+    audio.creators = vec!["Юваль Ной Харари".into()];
+    audio.original = Some("Sapiens".into());
+    audio.cover = Some(small);
+    audio.format = Some(Format::Audio);
+    audio.minutes = Some(900);
+    audio.status = Status::Done;
+    audio.started = Some(day("2026-11-05"));
+    audio.finished = Some(day("2026-11-10"));
+    let mut doing = Title::new("Лавр", day("2026-11-06"));
+    doing.id = "c".into();
+    doing.creators = vec!["Евгений Водолазкин".into()];
+    doing.status = Status::Doing;
+    doing.started = Some(day("2026-11-07"));
+    doing.format = Some(Format::Ebook);
+    for t in [&book, &audio, &doing] {
         t.check().unwrap();
         store.put(KIND, &t.id, t).unwrap();
     }
-    let gone = Title { id: "gone".into(), ..Title::new(Kind::Book, "Удалённая", day("2026-11-01")) };
+    let gone = Title { id: "gone".into(), ..Title::new("Удалённая", day("2026-11-01")) };
     store.put(KIND, "gone", &gone).unwrap();
     store.delete(KIND, "gone").unwrap();
-    store.put(GOAL_KIND, "2026", &Goal { books: Some(24), screen: Some(12) }).unwrap();
+    store.put(GOAL_KIND, "2026", &Goal { books: Some(24) }).unwrap();
     store.put(SETTING, "files.place", &"auto".to_string()).unwrap();
 
     // Файл книги — в папке книг устройства, запись о нём — в журнале.

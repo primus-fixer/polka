@@ -263,13 +263,12 @@ pub fn adopt(st: &mut Store) -> Result<usize> {
 mod tests {
     use super::*;
     use crate::db::blob_id;
-    use crate::model::Kind;
     use crate::Date;
 
     fn store(dir: &Path, name: &str) -> Store {
         let mut s = Store::open(&dir.join(format!("{name}.db")), &[7u8; 32], name).unwrap();
         s.set_books_dir(dir.join(format!("{name}-books")));
-        let mut t = Title::new(Kind::Book, "Пикник на обочине", Date::parse("2026-11-01").unwrap());
+        let mut t = Title::new("Пикник на обочине", Date::parse("2026-11-01").unwrap());
         t.id = "t1".into();
         s.put(KIND, "t1", &t).unwrap();
         s

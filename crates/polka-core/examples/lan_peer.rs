@@ -12,7 +12,7 @@
 
 use polka_core::db::Store;
 use polka_core::lan::{self, CodeState, Host};
-use polka_core::model::{Kind, Title, KIND};
+use polka_core::model::{Title, KIND};
 use polka_core::Date;
 use serde_json::json;
 use std::net::SocketAddr;
@@ -55,7 +55,7 @@ fn main() {
     match args[2].as_str() {
         "put" => {
             let id = polka_core::new_id().unwrap();
-            let mut t = Title::new(Kind::Book, &args[3], Date::parse("2026-11-17").unwrap());
+            let mut t = Title::new(&args[3], Date::parse("2026-11-17").unwrap());
             t.id = id.clone();
             let mut s = st.lock().unwrap();
             if let Some(kb) = args.get(4).and_then(|k| k.parse::<usize>().ok()) {

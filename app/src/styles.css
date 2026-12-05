@@ -116,16 +116,6 @@
   color: var(--bg);
 }
 
-.add-season input {
-  width: 100%;
-  min-height: 46px;
-  padding: 0 12px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surf);
-  color: var(--ink);
-}
-
 .row-field {
   flex-direction: row;
   align-items: center;
@@ -170,6 +160,64 @@
   display: block;
 }
 
+.cover .badge {
+  z-index: 1;
+}
+
+/*
+ * Обложки как у настоящих книг («Вид»): у корешка — тень, блик, вмятина переплёта и второй блик,
+ * к обрезу — чуть темнее; углы у корешка почти прямые. Доли — те же, что в look.ts (BINDING).
+ */
+.book-covers .cover {
+  border-radius: 2px 6px 6px 2px;
+  box-shadow:
+    0 1px 1px rgba(0, 0, 0, 0.1),
+    0 6px 12px -6px rgba(0, 0, 0, 0.45);
+}
+
+.book-covers .cover::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    to right,
+    rgba(0, 0, 0, 0.3) 0,
+    rgba(0, 0, 0, 0.06) 2%,
+    rgba(255, 255, 255, 0.2) 3.6%,
+    rgba(0, 0, 0, 0.28) 5.2%,
+    rgba(0, 0, 0, 0.06) 6.5%,
+    rgba(255, 255, 255, 0.14) 8%,
+    rgba(255, 255, 255, 0) 13%,
+    rgba(0, 0, 0, 0) 82%,
+    rgba(0, 0, 0, 0.08) 100%
+  );
+}
+
+.book-covers .cover.hero {
+  border-radius: 3px 9px 9px 3px;
+}
+
+/* Маленькая обложка в списке: вмятина шире в долях — иначе в 40 точках её не видно. */
+.book-covers .cover.mini {
+  border-radius: 1px 4px 4px 1px;
+}
+
+.book-covers .cover.mini::after {
+  background: linear-gradient(
+    to right,
+    rgba(0, 0, 0, 0.32) 0,
+    rgba(0, 0, 0, 0.06) 4%,
+    rgba(255, 255, 255, 0.22) 6.5%,
+    rgba(0, 0, 0, 0.3) 10%,
+    rgba(255, 255, 255, 0.12) 13.5%,
+    rgba(255, 255, 255, 0) 20%
+  );
+}
+
+/* Заглушка без картинки: текст — правее вмятины. */
+
+
 .cover.grid {
   width: 100%;
   aspect-ratio: 2 / 3;
@@ -195,49 +243,75 @@
   height: 156px;
 }
 
+/*
+ * Заглушка без картинки — как обложка книги: автор мелко заглавными сверху, ниже по центру название
+ * с засечками (пропорции — как у обложки 200 × 300: автор на 27 %, название с 38 % ширины).
+ * Лицо рисуется втрое крупнее и уменьшается: так размеры в cqw одинаковы для всех обложек, а мелкий
+ * текст не упирается в наименьший размер шрифта на Android.
+ */
 .cover.ph {
+  padding: 0;
+}
+
+.ph-face {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 300%;
+  height: 300%;
+  container-type: inline-size;
+  transform: scale(0.33334);
+  transform-origin: 0 0;
+}
+
+.ph-in {
+  display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  padding: 10px 9px;
-  text-align: left;
-}
-
-.cover.hero.ph {
-  padding: 14px 12px;
-}
-
-.ph-line {
-  display: block;
-  height: 1px;
-  background: currentColor;
-  opacity: 0.4;
-}
-
-.ph-title {
-  display: block;
-  max-height: 64px;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  hyphens: auto;
-  font-family: var(--num);
-  font-weight: 500;
-  font-size: 14px;
-  line-height: 16px;
-  letter-spacing: -0.01em;
-}
-
-.cover.hero .ph-title {
-  max-height: none;
-  font-size: 18px;
-  line-height: 21px;
+  align-items: center;
+  height: 100%;
+  padding: 23cqw 9cqw 0;
+  text-align: center;
 }
 
 .ph-by {
   display: block;
-  font-size: 10.5px;
-  line-height: 13px;
+  max-width: 100%;
+  height: 8cqw;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 5.6cqw;
+  line-height: 8cqw;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   opacity: 0.85;
 }
+
+.ph-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  max-width: 100%;
+  margin-top: 7cqw;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  font-family: Georgia, 'Times New Roman', 'Noto Serif', serif;
+  font-weight: 700;
+  font-size: 11.5cqw;
+  line-height: 13.5cqw;
+}
+
+/* С корешком — середина правее вмятины. */
+.book-covers .ph-in {
+  padding-left: 13cqw;
+  padding-right: 7cqw;
+}
+
+
+
+
+
 
 .badge {
   position: absolute;
@@ -480,25 +554,6 @@
   min-width: 0;
 }
 
-.kind-chip {
-  align-self: flex-start;
-  padding: 0 8px;
-  border-radius: 6px;
-  font-size: 12px;
-  line-height: 22px;
-  font-weight: 500;
-}
-
-.kind-chip.own {
-  background: var(--ownBg);
-  color: var(--own);
-}
-
-.kind-chip.work {
-  background: var(--workBg);
-  color: var(--work);
-}
-
 .card-title {
   margin: 0;
   font-family: var(--num);
@@ -506,15 +561,6 @@
   font-size: 22px;
   line-height: 27px;
   letter-spacing: -0.01em;
-}
-
-.ratings-line {
-  font-weight: 500;
-}
-
-.ratings-line .small {
-  display: block;
-  font-weight: 400;
 }
 
 .hero-actions {
@@ -527,70 +573,6 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
-}
-
-.season {
-  border-top: 1px solid var(--line);
-}
-
-.season-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  width: 100%;
-  min-height: 54px;
-  padding: 0;
-  border: 0;
-  background: none;
-  text-align: left;
-}
-
-.season-state {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  line-height: 18px;
-}
-
-.season-body {
-  padding: 2px 0 8px;
-}
-
-.eps {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.ep {
-  height: 44px;
-  padding: 0;
-  border: 1.5px solid var(--line);
-  border-radius: 10px;
-  background: transparent;
-  color: var(--ink2);
-  font-size: 15px;
-  font-weight: 500;
-}
-
-.ep.seen {
-  border-color: var(--work);
-  background: var(--work);
-  color: var(--onWork);
-}
-
-.ep.next {
-  border-color: var(--work);
-  color: var(--work);
-}
-
-.add-season {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px;
-  align-items: center;
 }
 
 .danger {
@@ -1616,4 +1598,15 @@
 :root.own-titlebar .reader,
 :root.own-titlebar .rd-wait {
   top: var(--tb);
+}
+
+/* Ссылка внутри предложения: высотой со строку, нажимать можно чуть шире текста. */
+.link-btn.inline {
+  display: inline;
+  min-height: 0;
+  padding: 6px 0;
+  margin: -6px 0;
+  font-size: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }

@@ -1,15 +1,17 @@
 /** «Поделиться» → «Полка» на Android: текст из другого приложения — ссылка и, если есть, название. */
 
-/** Сайты кино: ссылка с них — фильм или сериал, остальные — книга. */
+/** Сайты кино: ссылку с них «Полка» (только книги) не открывает. */
 const FILM_SITES = /(^|\.)(kinopoisk\.ru|ivi\.ru|okko\.tv|kion\.ru|start\.ru|premier\.one|wink\.ru|more\.tv|kino\.mail\.ru|imdb\.com|letterboxd\.com|netflix\.com)$/i;
 
 /** Обороты, которыми приложения обрамляют ссылку: «Посмотрите … на Кинопоиске». */
 const NOISE =
   /(?<!\p{L})(посмотрите|смотрите|смотри|посмотри|читайте|читай|почитай|почитайте|слушайте|послушайте|рекомендую|советую|нашёл|нашел|нашла|на кинопоиске|на литрес[еа]?|в литрес[еа]?|на livelib|на лабиринте|в читай-городе|в приложении)(?!\p{L})/giu;
-/** «Слушайте аудиокнигу Щегол» → «Щегол»: слово-вид в начале — не часть названия. */
+/** «Слушайте аудиокнигу Щегол» → «Щегол»: слово-вид в начале — не часть названия. «Фильм» и «сериал»
+ * тоже: по названию фильма часто ищут книгу, по которой он снят. */
 const LEAD = /^(аудиокнигу|аудиокнига|электронную книгу|книгу|книга|фильм|сериал)\s+/iu;
 
-export type Shared = { url: string | null; title: string; kind: 'book' | 'film' | null };
+/** `film` — ссылка с сайта кино. */
+export type Shared = { url: string | null; title: string; film: boolean };
 
 export function hostOf(url: string): string {
   const rest = url.split('://')[1] ?? '';
@@ -28,8 +30,8 @@ export function parseShared(text: string): Shared {
     .replace(LEAD, '')
     .slice(0, 120)
     .trim();
-  const kind = url ? (FILM_SITES.test(hostOf(url)) ? 'film' : 'book') : null;
-  return { url: url && url.length > 'https://'.length + 3 ? url : null, title: title.length >= 2 ? title : '', kind };
+  const film = !!url && FILM_SITES.test(hostOf(url));
+  return { url: url && url.length > 'https://'.length + 3 ? url : null, title: title.length >= 2 ? title : '', film };
 }
 
 type Bridge = {

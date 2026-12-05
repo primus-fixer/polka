@@ -288,7 +288,7 @@ KT
   mv "$ACTIVITY.new" "$ACTIVITY"
 fi
 
-# Виджет «Сейчас читаю» на главный экран: что читаете и смотрите, нажатие открывает запись.
+# Виджет «Сейчас читаю» на главный экран: что читаете, нажатие открывает книгу.
 # Данные присылает страница «Полки» (window.PolkaShare.setWidget), пока приложение открыто.
 if [ -n "${ACTIVITY:-}" ]; then
   WDIR=$(dirname "$ACTIVITY")
@@ -312,7 +312,7 @@ import android.view.View
 import android.widget.RemoteViews
 import org.json.JSONObject
 
-/** Виджет «Сейчас»: что читаете и смотрите. Данные присылает «Полка», пока открыта. */
+/** Виджет «Сейчас»: что читаете. Данные присылает «Полка», пока открыта. */
 class NowWidget : AppWidgetProvider() {
   override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
     val views = render(context)
@@ -517,8 +517,8 @@ XML
 <resources>
     <string name="polka_widget_label">Полка — сейчас</string>
     <string name="polka_widget_title">СЕЙЧАС</string>
-    <string name="polka_widget_empty">Сейчас ничего не читаете и не смотрите. Нажмите, чтобы открыть «Полку».</string>
-    <string name="polka_widget_description">Что вы сейчас читаете и смотрите</string>
+    <string name="polka_widget_empty">Сейчас ничего не читаете. Нажмите, чтобы открыть «Полку».</string>
+    <string name="polka_widget_description">Что вы сейчас читаете</string>
     <color name="polka_widget_bg">#F4F6F8</color>
     <color name="polka_widget_ink">#15232D</color>
     <color name="polka_widget_muted">#566671</color>

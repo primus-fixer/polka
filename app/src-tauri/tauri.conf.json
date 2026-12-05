@@ -2,7 +2,7 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Polka",
   "mainBinaryName": "polka",
-  "version": "0.12.1",
+  "version": "0.13.0",
   "identifier": "io.github.primusfixer.polka",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -29,8 +29,8 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "shortDescription": "Полка — прочитанные книги, просмотренные фильмы и сериалы",
-    "longDescription": "Учёт прочитанных книг, просмотренных фильмов и сериалов: обложки подтягиваются сами из Open Library, Google Books, FantLab и ПоискКино, оценки, заметки, метки и итоги за год.",
+    "shortDescription": "Полка — учёт книг и читалка",
+    "longDescription": "Учёт прочитанных книг и читалка: обложки подтягиваются сами из Open Library, Google Books и FantLab, оценки, заметки, метки, цитаты и итоги за год; EPUB, FB2 и PDF открываются в читалке.",
     "category": "Lifestyle",
     "copyright": "primus-fixer",
     "icon": [

@@ -17,7 +17,6 @@ use kit_tauri::guard::LOCKED;
 use crate::{err, tz_minutes, AppState, Res};
 use polka_core::catalog;
 use polka_core::db::Store;
-use polka_core::model::Kind;
 use polka_core::tools::{self, Item, Lookup};
 use kit_core::link::{self, Connector};
 use polka_core::{mcp, now_secs, Date};
@@ -70,24 +69,14 @@ fn locked(app: &AppHandle) -> String {
 
 /// Найти в каталогах обложку и данные для новой записи — до записи и без блокировки базы.
 fn look_up(state: &AppState, args: &Value) -> Option<Lookup> {
-    let kind = match args.get("kind")?.as_str()? {
-        "book" => Kind::Book,
-        "film" => Kind::Film,
-        "series" => Kind::Series,
-        _ => return None,
-    };
     let title = args.get("title")?.as_str()?.trim().to_string();
     let creators: Vec<String> = args.get("creators").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default();
     let keys = state.keys();
     let net = state.net.as_ref();
-    let found = if kind == Kind::Book {
-        // Название и фамилия первого автора — так каталоги находят точнее.
-        let surname = creators.first().and_then(|c| c.split_whitespace().last()).unwrap_or("");
-        catalog::search_books(net, format!("{title} {surname}").trim(), &keys)
-    } else {
-        catalog::search_films(net, &title, &keys)
-    };
-    let picked = tools::pick_candidate(&found.results, kind, &title, &creators)?.clone();
+    // Название и фамилия первого автора — так каталоги находят точнее.
+    let surname = creators.first().and_then(|c| c.split_whitespace().last()).unwrap_or("");
+    let found = catalog::search_books(net, format!("{title} {surname}").trim(), &keys);
+    let picked = tools::pick_candidate(&found.results, &title, &creators)?.clone();
     let full = catalog::details(net, &picked, &keys);
     // Первая обложка, которая скачалась.
     let cover = full.covers.iter().take(3).find_map(|o| catalog::fetch_cover(net, &o.url).ok().map(|c| (c, tools::cover_label(&o.source, &o.edition))));
@@ -294,7 +283,8 @@ mod tests {
         assert_eq!(CONNECTOR.extension.dir_env, "POLKA_DIR");
         assert_eq!(CONNECTOR.identifier, "io.github.primusfixer.polka");
         assert_eq!(link::LINK_FILE, "claude.json");
-        assert!(CONNECTOR.names.feminine, "«Полка» не запущена, откройте её");
+        // Род в сообщениях: «Полка» не запущена, откройте её.
+        const { assert!(CONNECTOR.names.feminine) };
     }
 
     /// Посредник находит «Полку» по файлу связи в папке данных и получает ответ инструмента из базы.
@@ -303,7 +293,7 @@ mod tests {
     fn relay_reads_the_shelf_through_the_link_file() {
         let dir = tempfile::tempdir().unwrap();
         let mut st = Store::open(&dir.path().join("t.db"), &[5; 32], "dev1").unwrap();
-        let mut t = polka_core::model::Title::new(Kind::Book, "Лавр", Date::parse("2026-10-10").unwrap());
+        let mut t = polka_core::model::Title::new("Лавр", Date::parse("2026-10-10").unwrap());
         t.id = "lavr".into();
         st.put(polka_core::model::KIND, "lavr", &t).unwrap();
         let st = Mutex::new(st);

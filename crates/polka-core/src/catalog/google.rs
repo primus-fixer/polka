@@ -8,7 +8,7 @@ use super::http::{enc, status_error, Http};
 use super::{edition_label, strs, year_in, Candidate, CoverOption};
 use crate::error::{Error, Result};
 use crate::isbn;
-use crate::model::{Kind, SourceRef};
+use crate::model::{SourceRef};
 use serde_json::Value;
 
 pub const NAME: &str = "Google Books";
@@ -57,7 +57,7 @@ fn parse_volume(item: &Value) -> Option<Candidate> {
     if title.is_empty() {
         return None;
     }
-    let mut c = Candidate::new(Kind::Book, title, NAME);
+    let mut c = Candidate::new(title, NAME);
     c.creators = strs(&vi["authors"]);
     c.publisher = vi["publisher"].as_str().map(String::from);
     c.year = vi["publishedDate"].as_str().and_then(year_in);

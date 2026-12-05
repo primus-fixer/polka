@@ -223,7 +223,7 @@ pub fn sync(r: &Round, state: &mut State, progress: &mut dyn FnMut(Step)) -> Res
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Kind, Title, KIND};
+    use crate::model::{Title, KIND};
     use crate::error::CloudFail;
     use std::collections::BTreeMap;
     use std::sync::MutexGuard;
@@ -244,7 +244,7 @@ mod tests {
     }
 
     fn title(id: &str, name: &str) -> Title {
-        let mut t = Title::new(Kind::Book, name, Date::parse("2026-11-13").unwrap());
+        let mut t = Title::new(name, Date::parse("2026-11-13").unwrap());
         t.id = id.into();
         t
     }

@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react';
 import type { Library, Nav } from '../App';
 import { api, message, type Title, type YearStats } from '../api';
 import { daysLeftInYear, decimal, MONTH_LETTERS, plural, thousands, todayIso, yearOf } from '../format';
-import { Bar, Cover, Icon } from '../ui';
+import { Bar, Cover, Icon, shortBy } from '../ui';
 import { bookHours, comparisons } from '../fun';
-import { kindLabel } from './Home';
+import { store } from '@primus-fixer/kit/ui';
 import YearPicture from './YearPicture';
 
 export default function Stats({ titles, nav, library }: { titles: Title[]; nav: Nav; library: Library }) {
@@ -24,14 +24,9 @@ export default function Stats({ titles, nav, library }: { titles: Title[]; nav: 
   const left = s.books_left ?? 0;
   const days = year === thisYear ? daysLeftInYear(todayIso()) : 0;
   const pace = goal && left > 0 && days > 0 ? `Осталось ${plural(left, 'книга', 'книги', 'книг')} — примерно по одной за ${plural(Math.max(1, Math.round(days / left)), 'день', 'дня', 'дней')}` : goal && left === 0 ? 'Цель на год выполнена' : '';
-  const max = Math.max(1, ...s.months.map((m) => Math.max(m.books, m.screen)));
-  const screenHours = Math.round(s.screen_minutes / 60);
+  const max = Math.max(1, ...s.months.map((m) => m.books));
   const figures: [string, string][] = [
     ['Страниц', thousands(s.pages)],
-    ['Фильмов', String(s.films)],
-    ['Сериалов', String(s.series)],
-    ['Серий', String(s.episodes)],
-    ['Часов у экрана', String(screenHours)],
     ['Средняя оценка', s.avg_rating ? decimal(s.avg_rating) : '—'],
   ];
   if (s.audio_minutes) figures.splice(1, 0, ['Часов аудиокниг', String(Math.round(s.audio_minutes / 60))]);
@@ -39,9 +34,9 @@ export default function Stats({ titles, nav, library }: { titles: Title[]; nav: 
   const readMinutes = library.readings.reduce((a, r) => a + (r.years?.[String(year)] ?? 0), 0);
   if (readMinutes > 0) figures.splice(1, 0, ['Часов в читалке', readMinutes < 600 ? decimal(Math.round(readMinutes / 6) / 10) : String(Math.round(readMinutes / 60))]);
   if (s.dropped) figures.push(['Брошено', String(s.dropped)]);
-  const best = s.best.map((id) => titles.find((t) => t.id === id)).filter((t): t is Title => !!t);
-  // Забавные сравнения: часы за книгами и у экрана — в понятных мерах.
-  const fun = comparisons(bookHours(s.pages, s.audio_minutes, readMinutes), s.screen_minutes / 60, year);
+  const best = s.best ? titles.find((t) => t.id === s.best) : undefined;
+  // Забавные сравнения: часы за книгами — в понятных мерах.
+  const fun = comparisons(bookHours(s.pages, s.audio_minutes, readMinutes), year);
   const genreMax = Math.max(1, ...s.genres.map((g) => g.n));
 
   return (
@@ -66,12 +61,30 @@ export default function Stats({ titles, nav, library }: { titles: Title[]; nav: 
           {goal ? <span className="hero-num-small"> из {goal}</span> : null}
         </p>
         {goal ? <Bar pct={(s.books / goal) * 100} thick /> : null}
-        {pace ? <p className="small muted">{pace}</p> : !goal ? <p className="small muted">Цель на год можно задать в настройках.</p> : null}
+        {pace ? (
+          <p className="small muted">{pace}</p>
+        ) : !goal ? (
+          <p className="small muted">
+            Цель на год можно задать{' '}
+            <button
+              type="button"
+              className="link-btn inline"
+              onClick={() => {
+                // Раздел цели — сразу открытым.
+                store('cut.goal', '1');
+                nav.go({ name: 'settings', open: 'goal' });
+              }}
+            >
+              в настройках
+            </button>
+            .
+          </p>
+        ) : null}
       </section>
 
-      <button type="button" className="btn line year-pic-btn" disabled={s.books + s.films + s.series === 0} onClick={() => setPicture(true)}>
+      <button type="button" className="btn line year-pic-btn" disabled={s.books === 0} onClick={() => setPicture(true)}>
         <Icon name="image" size={20} />
-        <span>{s.books + s.films + s.series === 0 ? `Картинка ${year} года — когда что-нибудь закончите` : `Картинка ${year} года`}</span>
+        <span>{s.books === 0 ? `Картинка ${year} года — когда дочитаете первую книгу` : `Картинка ${year} года`}</span>
       </button>
       {picture && <YearPicture year={year} stats={s} titles={titles} nav={nav} onClose={() => setPicture(false)} />}
 
@@ -92,29 +105,16 @@ export default function Stats({ titles, nav, library }: { titles: Title[]; nav: 
               <li key={line}>{line}</li>
             ))}
           </ul>
-          <p className="small muted3">Часы за книгами — по полторы минуты на страницу; у экрана — по длительности фильмов и серий.</p>
+          <p className="small muted3">Часы за книгами — по полторы минуты на страницу и длительность аудиокниг (или время в читалке, если его больше).</p>
         </section>
       )}
 
       <section>
-        <div className="sec-head">
-          <h2 className="sec">По месяцам</h2>
-          <span className="legend small muted">
-            <span>
-              <i style={{ background: 'var(--serOwn)' }} />
-              книги
-            </span>
-            <span>
-              <i style={{ background: 'var(--serWork)' }} />
-              кино и сериалы
-            </span>
-          </span>
-        </div>
-        <div className="chart" role="img" aria-label={`Книги и кино по месяцам ${year} года`}>
+        <h2 className="sec">По месяцам</h2>
+        <div className="chart" role="img" aria-label={`Книги по месяцам ${year} года: ${s.months.map((m, i) => `${MONTH_LETTERS[i]} ${m.books}`).join(', ')}`}>
           {s.months.map((m, i) => (
-            <div key={i} className="chart-col" title={`${MONTH_LETTERS[i]}: книг ${m.books}, кино ${m.screen}`}>
+            <div key={i} className="chart-col" title={`${MONTH_LETTERS[i]}: ${plural(m.books, 'книга', 'книги', 'книг')}`}>
               <span style={{ height: `${(m.books / max) * 100}%`, background: 'var(--serOwn)' }} />
-              <span style={{ height: `${(m.screen / max) * 100}%`, background: 'var(--serWork)' }} />
             </div>
           ))}
         </div>
@@ -127,7 +127,7 @@ export default function Stats({ titles, nav, library }: { titles: Title[]; nav: 
 
       {s.genres.length > 0 && (
         <section>
-          <h2 className="sec">Жанры книг</h2>
+          <h2 className="sec">Жанры</h2>
           {s.genres.map((g) => (
             <div key={g.name} className="genre-row">
               <span>{g.name}</span>
@@ -150,21 +150,17 @@ export default function Stats({ titles, nav, library }: { titles: Title[]; nav: 
         </section>
       )}
 
-      {best.length > 0 && (
+      {best && (
         <section>
-          <h2 className="sec">Лучшее за год</h2>
+          <h2 className="sec">Лучшая книга года</h2>
           <div className="best">
-            {best.map((t) => (
-              <button key={t.id} type="button" className="now-open" onClick={() => nav.go({ name: 'card', id: t.id })}>
-                <Cover t={t} size="mini" />
-                <span className="lines">
-                  <span className="title">{t.title}</span>
-                  <span className="sub">
-                    {kindLabel(t)} · {t.rating} из 10
-                  </span>
-                </span>
-              </button>
-            ))}
+            <button type="button" className="now-open" onClick={() => nav.go({ name: 'card', id: best.id })}>
+              <Cover t={best} size="mini" />
+              <span className="lines">
+                <span className="title">{best.title}</span>
+                <span className="sub">{[shortBy(best), `${best.rating} из 10`].filter(Boolean).join(' · ')}</span>
+              </span>
+            </button>
           </div>
         </section>
       )}

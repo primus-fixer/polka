@@ -5,12 +5,6 @@
 //! cargo run -p polka-core --example cover_check -- docs/cover-check-books.txt
 //! ```
 //!
-//! Фильмы и сериалы — с ключом ПоискКино (из Telegram-бота @poiskkinodev_bot):
-//!
-//! ```text
-//! POISKKINO_KEY=… cargo run -p polka-core --example cover_check -- docs/cover-check-books.txt docs/cover-check-films.txt
-//! ```
-//!
 //! Ключ Google Books нужен: без него Google не отвечает — `GOOGLE_BOOKS_KEY=…`.
 //! Итог печатается в консоль; подробности с картинками — `cover-report.html`, данные — `cover-report.json`.
 
@@ -63,8 +57,7 @@ fn esc(s: &str) -> String {
 fn main() {
     let mut args = std::env::args().skip(1);
     let books_path = args.next().unwrap_or_else(|| "docs/cover-check-books.txt".into());
-    let films_path = args.next();
-    let keys = Keys { google: std::env::var("GOOGLE_BOOKS_KEY").ok(), poiskkino: std::env::var("POISKKINO_KEY").ok() };
+    let keys = Keys { google: std::env::var("GOOGLE_BOOKS_KEY").ok() };
     let net = Net::new();
 
     let mut rows: Vec<Row> = Vec::new();
@@ -79,23 +72,6 @@ fn main() {
         rows.push(Row { ru: has_cyrillic(line), line: line.clone(), found: best, downloaded, failed });
         // FantLab просит не чаще одного запроса в 1,2 секунды.
         std::thread::sleep(Duration::from_millis(1300));
-    }
-
-    let mut film_rows: Vec<Row> = Vec::new();
-    if let Some(path) = films_path {
-        if keys.poiskkino.as_deref().is_some_and(|k| !k.is_empty()) {
-            let films = read_list(&path);
-            for (i, line) in films.iter().enumerate() {
-                let found = catalog::search_films(&net, &query_of(line), &keys);
-                let failed: Vec<String> = found.failed.iter().map(|f| format!("{}: {}", f.source, f.message)).collect();
-                let best = found.results.into_iter().next();
-                let downloaded = best.as_ref().and_then(|c| try_download(&net, c));
-                eprintln!("[{}/{}] {line} — постер: {}", i + 1, films.len(), if downloaded.is_some() { "есть" } else { "нет" });
-                film_rows.push(Row { ru: has_cyrillic(line), line: line.clone(), found: best, downloaded, failed });
-            }
-        } else {
-            eprintln!("Фильмы пропущены: нет ключа ПоискКино (POISKKINO_KEY).");
-        }
     }
 
     // Итоги.
@@ -118,10 +94,6 @@ fn main() {
     for (s, n) in &by_source {
         println!("  {s}: варианты обложки у {n} книг");
     }
-    if !film_rows.is_empty() {
-        let f_ok = film_rows.iter().filter(|r| r.downloaded.is_some()).count();
-        println!("Постер скачался: {f_ok} из {} фильмов и сериалов", film_rows.len());
-    }
     let pass = !rows.is_empty() && total_ok * 10 >= rows.len() * 8;
     println!("Цель этапа 0 (обложка минимум у 8 книг из 10): {}", if pass { "выполнена" } else { "не выполнена" });
 
@@ -139,12 +111,9 @@ fn main() {
         en.len(),
         if pass { "Цель этапа 0 выполнена." } else { "Цель этапа 0 (8 из 10) не выполнена." }
     ));
-    for (title, list) in [("Книги", &rows), ("Фильмы и сериалы", &film_rows)] {
-        if list.is_empty() {
-            continue;
-        }
-        html.push_str(&format!("<h2>{title}</h2><table><tr><th>Запрос</th><th>Что нашлось</th><th>Обложки</th></tr>"));
-        for r in list.iter() {
+    {
+        html.push_str("<table><tr><th>Запрос</th><th>Что нашлось</th><th>Обложки</th></tr>");
+        for r in rows.iter() {
             let (found, covers) = match &r.found {
                 Some(c) => (
                     format!(
@@ -173,9 +142,8 @@ fn main() {
     let data = json!({
         "books": rows.len(), "books_ok": total_ok, "ru": ru.len(), "ru_ok": ru_ok, "en": en.len(), "en_ok": en_ok,
         "by_source": by_source.iter().map(|(s, n)| json!({"source": s, "books_with_covers": n})).collect::<Vec<_>>(),
-        "films": film_rows.len(), "films_ok": film_rows.iter().filter(|r| r.downloaded.is_some()).count(),
         "pass": pass,
-        "rows": rows.iter().chain(film_rows.iter()).map(|r| json!({
+        "rows": rows.iter().map(|r| json!({
             "query": r.line, "found": r.found.as_ref().map(|c| &c.title), "sources": r.found.as_ref().map(|c| &c.sources),
             "covers": r.found.as_ref().map(|c| c.covers.len()), "downloaded": r.downloaded, "failed": r.failed,
         })).collect::<Vec<_>>(),

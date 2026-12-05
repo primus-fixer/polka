@@ -25,12 +25,12 @@ export type Route =
   | { name: 'home' }
   | { name: 'want' }
   | { name: 'stats' }
-  | { name: 'settings' }
+  /** `open` — раздел, который открыть и показать (переход из другого экрана). */
+  | { name: 'settings'; open?: string }
   | { name: 'add'; replace?: string; shared?: string }
   | { name: 'card'; id: string }
   | { name: 'reader'; hash: string; at?: ReaderAt; pdf?: boolean };
 
-export type Filter = 'all' | 'book' | 'screen';
 
 export type Nav = {
   go: (r: Route) => void;
@@ -103,7 +103,6 @@ export default function App() {
   // Ответ «locked» от любой команды — не сообщение, а экран входа.
   const setToast = useCallback((text: string | null) => (text === LOCKED ? goLocked() : showToast(text)), [goLocked]);
   const [view, setView] = useState<'shelf' | 'feed'>(() => (stored('polka.view', 'shelf') === 'feed' ? 'feed' : 'shelf'));
-  const [filter, setFilter] = useState<Filter>('all');
   // Поиск по полке: null — поле убрано. Не запоминается между запусками.
   const [query, setQuery] = useState<string | null>(null);
   // Порядок полки и метка — запоминаются.
@@ -326,9 +325,9 @@ export default function App() {
   // Виджет «Сейчас» на главном экране Android — после изменений полки.
   useEffect(() => {
     if (!loaded) return;
-    const id = window.setTimeout(() => pushWidget(titles).catch(() => undefined), 800);
+    const id = window.setTimeout(() => pushWidget(titles, library.readings).catch(() => undefined), 800);
     return () => window.clearTimeout(id);
-  }, [titles, loaded]);
+  }, [titles, library.readings, loaded]);
 
   useEffect(() => {
     if (!toast) return;
@@ -447,12 +446,12 @@ export default function App() {
   let body;
   if (!loaded) body = <p className="muted">Открываю полку…</p>;
   else if (route.name === 'home') body = (
-      <Home titles={titles} nav={nav} wide={wide} view={view} setView={setView} filter={filter} setFilter={setFilter} goal={goal} year={year} query={query} setQuery={setQuery} sort={sort} setSort={setSort} library={library} />
+      <Home titles={titles} nav={nav} wide={wide} view={view} setView={setView} goal={goal} year={year} query={query} setQuery={setQuery} sort={sort} setSort={setSort} library={library} />
     );
-  else if (route.name === 'want') body = <Want titles={titles} nav={nav} filter={filter} setFilter={setFilter} />;
+  else if (route.name === 'want') body = <Want titles={titles} nav={nav} />;
   else if (route.name === 'stats') body = <Stats titles={titles} nav={nav} library={library} />;
   else if (route.name === 'settings')
-    body = <Settings scheme={scheme} setScheme={setScheme} mode={mode} setMode={setMode} goal={goal} year={year} onGoal={loadGoal} onSynced={reload} nav={nav} security={security} />;
+    body = <Settings key={route.open ?? 'settings'} open={route.open} scheme={scheme} setScheme={setScheme} mode={mode} setMode={setMode} goal={goal} year={year} onGoal={loadGoal} onSynced={reload} nav={nav} security={security} />;
   else if (route.name === 'add') body = <Add key={route.shared ?? 'add'} titles={titles} nav={nav} replace={titles.find((t) => t.id === route.replace)} shared={route.shared} />;
   else {
     const t = titles.find((x) => x.id === route.id);
@@ -480,7 +479,7 @@ export default function App() {
         <div className={`inner${showFab ? ' with-fab' : ''}`}>{body}</div>
       </main>
       {showFab && (
-        <button type="button" className="fab" aria-label="Добавить книгу, фильм или сериал" onClick={() => nav.go({ name: 'add' })}>
+        <button type="button" className="fab" aria-label="Добавить книгу" onClick={() => nav.go({ name: 'add' })}>
           <Icon name="plus" size={26} stroke={2} />
         </button>
       )}
