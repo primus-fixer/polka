@@ -46,7 +46,7 @@ pub fn is_backup(path: &Path) -> bool {
 /// Счётчики «Полки» в сведениях о копии.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Counts {
-    /// Записей о книгах, фильмах и сериалах.
+    /// Записей о книгах.
     pub titles: u64,
     /// Файлов книг в копии (с 0.8.0).
     #[serde(default)]
@@ -271,7 +271,6 @@ pub fn restore_into<R: Read>(mut r: Reader<R>, store: &mut Store) -> Result<Rest
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::Kind;
     use crate::Date;
     use std::io::Cursor;
 
@@ -288,7 +287,7 @@ mod tests {
     }
 
     fn title(id: &str, name: &str, cover: Option<String>) -> Title {
-        let mut t = Title::new(Kind::Book, name, Date::parse("2026-11-14").unwrap());
+        let mut t = Title::new(name, Date::parse("2026-11-14").unwrap());
         t.id = id.into();
         t.cover = cover;
         t

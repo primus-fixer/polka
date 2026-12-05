@@ -3173,7 +3173,7 @@ dependencies = [
 
 [[package]]
 name = "polka-app"
-version = "0.12.1"
+version = "0.13.0"
 dependencies = [
  "base64 0.22.1",
  "getrandom 0.3.4",
@@ -3195,7 +3195,7 @@ dependencies = [
 
 [[package]]
 name = "polka-cloud"
-version = "0.12.1"
+version = "0.13.0"
 dependencies = [
  "kit-cloud",
  "kit-core",
@@ -3206,7 +3206,7 @@ dependencies = [
 
 [[package]]
 name = "polka-core"
-version = "0.12.1"
+version = "0.13.0"
 dependencies = [
  "argon2",
  "base64 0.22.1",

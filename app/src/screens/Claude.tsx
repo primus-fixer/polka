@@ -11,7 +11,7 @@ const whenText = (at: number) => {
 };
 
 /** Примеры вопросов — чтобы было понятно, зачем это. */
-const EXAMPLES = ['Что я прочитал в этом году и что понравилось больше всего?', 'Посоветуй, что взять из „Хочу“ на выходные', 'Я дочитал „Щегла“, поставь 9 из 10', 'Отметь, что я посмотрел третий сезон „Во все тяжкие“'];
+const EXAMPLES = ['Что я прочитал в этом году и что понравилось больше всего?', 'Посоветуй, что взять из „Хочу“ на выходные', 'Я дочитал „Щегла“, поставь 9 из 10', 'Добавь в „Хочу“ „Норвежский лес“ Мураками'];
 
 export default function ClaudeSection({ nav, onChange }: { nav: Nav; onChange: () => void }) {
   const [st, setSt] = useState<ClaudeStatus | null>(null);
@@ -81,7 +81,7 @@ export default function ClaudeSection({ nav, onChange }: { nav: Nav; onChange: (
 
   return (
     <Cut id="claude" title="Claude" hint={!st.on ? 'выключено' : st.write ? 'чтение и запись' : 'только чтение'}>
-      <p className="small muted">«Полка» подключается к приложению Claude на этом компьютере как расширение. В разговоре можно спрашивать о прочитанном и просмотренном, а если разрешить запись — просить добавить книгу, поставить оценку или отметить серии.</p>
+      <p className="small muted">«Полка» подключается к приложению Claude на этом компьютере как расширение. В разговоре можно спрашивать о прочитанном и о цитатах из читалки, а если разрешить запись — просить добавить книгу, поставить оценку или поменять статус.</p>
       <ul className="small muted claude-examples">
         {EXAMPLES.map((x) => (
           <li key={x}>«{x}»</li>
@@ -98,7 +98,7 @@ export default function ClaudeSection({ nav, onChange }: { nav: Nav; onChange: (
         <input type="checkbox" role="switch" aria-label="Разрешить запись" checked={st.write} disabled={!st.on} onChange={(e) => set(true, e.target.checked, 'write')} />
         <span className="row-label">
           <span>Разрешить запись</span>
-          <span className="small muted">Добавлять записи, менять статус, оценку, метки и заметки, отмечать серии, удалять — каждое действие с кнопкой «Вернуть»</span>
+          <span className="small muted">Добавлять книги, менять статус, оценку, метки и заметки, удалять — каждое действие с кнопкой «Вернуть»</span>
         </span>
       </label>
       <div className="sec-actions">

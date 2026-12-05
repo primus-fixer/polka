@@ -1,4 +1,4 @@
-// Забавные сравнения для «Итогов»: часы за книгами и у экрана — в понятных мерах. Без интернета:
+// Забавные сравнения для «Итогов»: часы за книгами — в понятных мерах. Без интернета:
 // мерки записаны здесь вместе с тем, на чём основана цифра.
 import { NB, pluralWord } from './format';
 
@@ -64,24 +64,15 @@ export function bookHours(pages: number, audioMinutes: number, readerMinutes: nu
   return Math.max((pages * 1.5) / 60 + audioMinutes / 60, readerMinutes / 60);
 }
 
-/** До трёх строк: за книгами, у экрана и вместе. Пусто — если часов почти нет. */
-export function comparisons(books: number, screen: number, year: number): string[] {
+/** Две строки про часы за книгами. Пусто — если часов почти нет. */
+export function comparisons(books: number, year: number): string[] {
+  if (books < 2) return [];
   const used = new Set<Stick>();
   const out: string[] = [];
-  // Для книг первой пробуется панда (у неё — постоянное место), дальше мерки чередуются по годам.
-  const line = (label: string, h: number, seed: number) => {
-    if (h < 2) return;
-    const p = pick(h, used, seed);
-    if (p) out.push(`${label} — около ${hoursText(h)}: ${p}.`);
-  };
-  line('За книгами', books, 0);
-  line('У экрана', screen, year);
-  if (books >= 2 && screen >= 2) line('Вместе', books + screen, year + 3);
-  // Только книги или только кино — второе сравнение для того же времени.
-  if (out.length === 1) {
-    const h = books >= 2 ? books : screen;
-    const p = pick(h, used, year + 1);
-    if (p) out.push(`А ещё ${p}.`);
-  }
+  // Первой пробуется панда (у неё — постоянное место), дальше мерки чередуются по годам.
+  const first = pick(books, used, 0);
+  if (first) out.push(`За книгами — около ${hoursText(books)}: ${first}.`);
+  const second = pick(books, used, year + 1);
+  if (second) out.push(`А ещё ${second}.`);
   return out;
 }

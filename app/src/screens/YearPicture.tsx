@@ -10,7 +10,7 @@ export default function YearPicture({ year, stats, titles, nav, onClose }: { yea
     <PictureSheet
       title={`Итог ${year} года`}
       make={() => drawYear({ year, stats, titles, cover: api.coverBlob })}
-      version={`${year}-${titles.length}-${stats.books}-${stats.films}-${stats.series}`}
+      version={`${year}-${titles.length}-${stats.books}-${stats.pages}`}
       name={`Полка — итоги ${year}.png`}
       alt={`Итог ${year} года: обложки и цифры`}
       hint={count > 18 ? `На картинке 18 обложек из ${count}: сначала с высокой оценкой.` : 'Обложки — из базы на устройстве, интернет не нужен.'}

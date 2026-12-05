@@ -138,7 +138,7 @@ export async function drawQuote(t: Title, m: Mark, cover: ((id: string) => Promi
     ctx.fillStyle = MUTED;
     ctx.font = `400 22px ${TEXT_FONT}`;
     ctx.textAlign = 'center';
-    ctx.fillText('Полка — книги, фильмы и сериалы', W / 2, H - 44);
+    ctx.fillText('Полка — учёт книг и читалка', W / 2, H - 44);
     ctx.textAlign = 'left';
     return await toPng(canvas);
   } finally {

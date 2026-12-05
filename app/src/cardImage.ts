@@ -1,9 +1,10 @@
 /**
- * Карточка книги или фильма картинкой — для «Поделиться»: обложка, название, автор,
- * когда прочитано или просмотрено, оценка и, по желанию, заметка. 1080 × 1350, всё по центру.
+ * Карточка книги картинкой — для «Поделиться»: обложка, название, автор, когда прочитано,
+ * оценка и, по желанию, заметка. 1080 × 1350, всё по центру.
  */
 import type { Title } from './api';
 import { BG, INK, LINE, MUTED, NUM_FONT, TEXT_FONT, drawCover, drawPlaceholder, fit, H, loadFonts, loadImage, setSpacing, toPng, W, wrap } from './yearImage';
+import { coverRadii } from './look';
 
 const PAD = 84;
 
@@ -14,27 +15,18 @@ export function fullDate(iso: string): string {
   return new Date(y, m - 1, d).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }).replace(/\s*г\.?$/, '');
 }
 
-/** Что с записью: «Прочитано 12 ноября 2026», «Смотрю с 15 октября 2026», «Хочу прочитать». */
+/** Что с книгой: «Прочитано 12 ноября 2026», «Читаю с 15 октября 2026», «Хочу прочитать». */
 export function statusLine(t: Title): string {
-  const book = t.kind === 'book';
   switch (t.status) {
     case 'done':
-      return `${book ? 'Прочитано' : 'Просмотрено'}${t.finished ? ` ${fullDate(t.finished)}` : ''}`;
+      return `Прочитано${t.finished ? ` ${fullDate(t.finished)}` : ''}`;
     case 'doing':
-      return `${book ? 'Читаю' : 'Смотрю'}${t.started ? ` с ${fullDate(t.started)}` : ' сейчас'}`;
+      return `Читаю${t.started ? ` с ${fullDate(t.started)}` : ' сейчас'}`;
     case 'dropped':
       return `Брошено${t.finished ? ` ${fullDate(t.finished)}` : ''}`;
     default:
-      return book ? 'Хочу прочитать' : 'Хочу посмотреть';
+      return 'Хочу прочитать';
   }
-}
-
-const KIND = { book: 'КНИГА', film: 'ФИЛЬМ', series: 'СЕРИАЛ' } as const;
-
-/** Автор книги, режиссёр и год фильма. */
-function byLine(t: Title): string {
-  const who = t.creators.slice(0, 2).join(', ');
-  return t.kind === 'book' ? who : [who, t.year].filter(Boolean).join(' · ');
 }
 
 function centered(ctx: CanvasRenderingContext2D, text: string, y: number) {
@@ -54,8 +46,8 @@ export async function drawCard(t: Title, cover: ((id: string) => Promise<Blob>) 
   try {
     ctx.fillStyle = BG;
     ctx.fillRect(0, 0, W, H);
-    // Светлые оттенки книг и кино: на тёмном фоне читаются лучше цветов расцветки.
-    const accent = t.kind === 'book' ? '#8CC2E8' : '#F0A56B';
+    // Светлый оттенок: на тёмном фоне читается лучше цвета расцветки.
+    const accent = '#8CC2E8';
     const note = withNote ? (t.note ?? '').trim() : '';
 
     ctx.fillStyle = MUTED;
@@ -83,7 +75,7 @@ export async function drawCard(t: Title, cover: ((id: string) => Promise<Blob>) 
     ctx.shadowOffsetY = 18;
     ctx.fillStyle = BG;
     ctx.beginPath();
-    ctx.roundRect(cx, cy, cw, ch, 18);
+    ctx.roundRect(cx, cy, cw, ch, coverRadii(18));
     ctx.fill();
     ctx.restore();
     if (img) drawCover(ctx, img, cx, cy, cw, ch, 18);
@@ -93,7 +85,7 @@ export async function drawCard(t: Title, cover: ((id: string) => Promise<Blob>) 
     ctx.fillStyle = accent;
     ctx.font = `500 24px ${NUM_FONT}`;
     setSpacing(ctx, 5);
-    centered(ctx, KIND[t.kind], y);
+    centered(ctx, t.format === 'audio' ? 'АУДИОКНИГА' : 'КНИГА', y);
     setSpacing(ctx, 0);
 
     y += 66;
@@ -104,7 +96,7 @@ export async function drawCard(t: Title, cover: ((id: string) => Promise<Blob>) 
       y += 62;
     }
 
-    const by = byLine(t);
+    const by = t.creators.slice(0, 2).join(', ');
     if (by) {
       ctx.fillStyle = MUTED;
       ctx.font = `400 30px ${TEXT_FONT}`;
@@ -135,7 +127,7 @@ export async function drawCard(t: Title, cover: ((id: string) => Promise<Blob>) 
 
     ctx.fillStyle = MUTED;
     ctx.font = `400 22px ${TEXT_FONT}`;
-    centered(ctx, 'Полка — книги, фильмы и сериалы', H - 44);
+    centered(ctx, 'Полка — учёт книг и читалка', H - 44);
     return await toPng(canvas);
   } finally {
     urls.forEach((u) => URL.revokeObjectURL(u));

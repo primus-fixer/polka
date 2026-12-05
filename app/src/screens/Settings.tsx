@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Nav } from '../App';
 import { api, inApp, message, type Goal, type Settings as S } from '../api';
 import { plural } from '../format';
 import { SCHEMES, type ThemeMode } from '@primus-fixer/kit/ui';
 import { Cut, Seg } from '../ui';
+import { bookCovers, setBookCovers } from '../look';
 import BackupSection from './Backup';
 import BookFilesSection from './BookFiles';
 import ClaudeSection from './Claude';
@@ -24,6 +25,8 @@ type Props = {
   nav: Nav;
   /** Вход по PIN-коду и отпечатку. */
   security: Security;
+  /** Раздел, к которому перешли из другого экрана: он открыт, показан, поле — в фокусе. */
+  open?: string;
 };
 
 const METHOD: Record<string, string> = {
@@ -33,30 +36,36 @@ const METHOD: Record<string, string> = {
   demo: 'демо в браузере: данные не сохраняются',
 };
 
-/** «24 книги и 12 фильмов» или «не задана». */
+/** «24 книги» или «не задана». */
 function goalHint(g: Goal): string {
-  const parts = [g.books ? plural(g.books, 'книга', 'книги', 'книг') : '', g.screen ? plural(g.screen, 'фильм', 'фильма', 'фильмов') : ''].filter(Boolean);
-  return parts.length ? parts.join(' и ') : 'не задана';
+  return g.books ? plural(g.books, 'книга', 'книги', 'книг') : 'не задана';
 }
 
-export default function Settings({ scheme, setScheme, mode, setMode, goal, year, onGoal, onSynced, nav, security }: Props) {
+export default function Settings({ scheme, setScheme, mode, setMode, goal, year, onGoal, onSynced, nav, security, open }: Props) {
   const [info, setInfo] = useState<S | null>(null);
   const [books, setBooks] = useState(goal.books ? String(goal.books) : '');
-  const [screen, setScreen] = useState(goal.screen ? String(goal.screen) : '');
-  const [kp, setKp] = useState('');
   const [google, setGoogle] = useState('');
   const dark = mode === 'dark' || (mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+
+  const goalInput = useRef<HTMLInputElement>(null);
+  const [bookLook, setBookLook] = useState(bookCovers);
 
   const load = () => api.settings(year).then(setInfo).catch((e) => nav.toast(message(e)));
   useEffect(() => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // Переход «в настройки» из «Итогов»: раздел цели открыт (его открыла ссылка), здесь — показать и поставить курсор.
+  useEffect(() => {
+    if (!open) return;
+    document.getElementById(open)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    if (open === 'goal') goalInput.current?.focus({ preventScroll: true });
+  }, [open]);
 
   const saveGoal = async () => {
     const n = (s: string) => (s.trim() && Number(s) > 0 ? Math.min(1000, Math.round(Number(s))) : null);
     try {
-      await api.setGoal(year, { books: n(books), screen: n(screen) });
+      await api.setGoal(year, { books: n(books) });
       onGoal();
       nav.toast('Цель сохранена');
     } catch (e) {
@@ -64,7 +73,7 @@ export default function Settings({ scheme, setScheme, mode, setMode, goal, year,
     }
   };
 
-  const saveKey = async (name: 'poiskkino' | 'google', value: string, clear: () => void) => {
+  const saveKey = async (name: 'google', value: string, clear: () => void) => {
     try {
       await api.setKey(name, value.trim());
       clear();
@@ -103,52 +112,36 @@ export default function Settings({ scheme, setScheme, mode, setMode, goal, year,
           ]}
           onChange={setMode}
         />
+        <label className="cloud-check">
+          <input
+            type="checkbox"
+            role="switch"
+            aria-label="Обложки как у настоящих книг"
+            checked={bookLook}
+            onChange={(e) => {
+              setBookLook(e.target.checked);
+              setBookCovers(e.target.checked);
+            }}
+          />
+          <span className="row-label">
+            <span>Обложки как у настоящих книг</span>
+            <span className="small muted">Слева — корешок: вмятина переплёта, тень и блик. И на картинках для «Поделиться»</span>
+          </span>
+        </label>
       </Cut>
 
       <Cut id="goal" title={`Цель на ${year} год`} hint={goalHint(goal)}>
-        <div className="two">
-          <label className="field">
-            <span>Книг</span>
-            <input inputMode="numeric" value={books} onChange={(e) => setBooks(e.target.value)} placeholder="без цели" />
-          </label>
-          <label className="field">
-            <span>Фильмов и сериалов</span>
-            <input inputMode="numeric" value={screen} onChange={(e) => setScreen(e.target.value)} placeholder="без цели" />
-          </label>
-        </div>
+        <label className="field">
+          <span>Сколько книг прочитать</span>
+          <input ref={goalInput} inputMode="numeric" value={books} onChange={(e) => setBooks(e.target.value)} placeholder="без цели" />
+        </label>
         <button type="button" className="btn line" onClick={saveGoal}>
           Сохранить цель
         </button>
       </Cut>
 
-      <Cut id="catalogs" title="Каталоги" hint={info ? (info.has_poiskkino ? 'книги и кино' : 'книги; для кино нужен ключ') : undefined}>
-        <div className="row block">
-          <span>Книги</span>
-          <span className="small muted">Open Library, Google Books и FantLab — работают без ключа.</span>
-        </div>
-        <form
-          className="key-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            saveKey('poiskkino', kp, () => setKp(''));
-          }}
-        >
-          <label className="field">
-            <span>Фильмы и сериалы — ключ ПоискКино</span>
-            <input value={kp} onChange={(e) => setKp(e.target.value)} placeholder={info?.has_poiskkino ? 'ключ указан — введите новый, чтобы заменить' : 'ключ из Telegram-бота @poiskkinodev_bot'} autoComplete="off" spellCheck={false} />
-          </label>
-          <div className="key-actions">
-            <button type="submit" className="btn line small" disabled={!kp.trim()}>
-              Сохранить
-            </button>
-            {info?.has_poiskkino && (
-              <button type="button" className="link-btn warn-text" onClick={() => saveKey('poiskkino', '', () => setKp(''))}>
-                Удалить ключ
-              </button>
-            )}
-          </div>
-          <p className="small muted">{info?.has_poiskkino ? 'Ключ указан. Бесплатно — до 200 запросов в сутки.' : 'Без ключа фильмы и сериалы добавляются вручную.'}</p>
-        </form>
+      <Cut id="catalogs" title="Каталоги" hint="три каталога книг">
+        <p className="small muted">Книги ищутся сразу в Open Library, Google Books и FantLab — без ключей.</p>
         <form
           className="key-form"
           onSubmit={(e) => {

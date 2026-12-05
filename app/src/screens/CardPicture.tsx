@@ -4,7 +4,7 @@ import { api, type Title } from '../api';
 import { drawCard } from '../cardImage';
 import PictureSheet from './PictureSheet';
 
-/** Карточка → «Поделиться»: книга или фильм картинкой; заметка — по желанию. */
+/** Карточка → «Поделиться»: книга картинкой; заметка — по желанию. */
 export default function CardPicture({ t, nav, onClose }: { t: Title; nav: Nav; onClose: () => void }) {
   const [note, setNote] = useState(false);
   const hasNote = !!t.note?.trim();

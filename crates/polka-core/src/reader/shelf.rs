@@ -1,7 +1,7 @@
 //! Книга из файла и полка: найти ту же книгу среди записей или завести новую.
 
 use super::Meta;
-use crate::model::{Format, Kind, Status, Title};
+use crate::model::{Format, Status, Title};
 use crate::Date;
 
 /// Сколько знаков считать страницей — для «Итогов» у электронных книг без числа страниц.
@@ -47,7 +47,7 @@ fn same_people(a: &[String], b: &[String]) -> bool {
 /// Запись полки для книги из файла: тот же ISBN или то же название и автор.
 /// Из нескольких — та, что читается сейчас, потом «Хочу», потом остальные.
 pub fn find(titles: &[Title], meta: &Meta) -> Option<String> {
-    let books = titles.iter().filter(|t| t.kind == Kind::Book);
+    let books = titles.iter();
     let mut found: Vec<&Title> = match &meta.isbn {
         Some(isbn) => books.clone().filter(|t| t.isbn.as_deref() == Some(isbn)).collect(),
         None => Vec::new(),
@@ -69,7 +69,7 @@ pub fn find(titles: &[Title], meta: &Meta) -> Option<String> {
 /// Новая запись «Читаю» по описанию из файла (без номера и обложки — их ставит вызывающий).
 pub fn new_title(meta: &Meta, chars: usize, file_name: &str, today: Date) -> Title {
     let name = if meta.title.trim().is_empty() { file_stem(file_name) } else { meta.title.clone() };
-    let mut t = Title::new(Kind::Book, &super::clip(&name, 300), today);
+    let mut t = Title::new(&super::clip(&name, 300), today);
     t.creators = meta.authors.clone();
     t.year = meta.year.clone();
     t.publisher = meta.publisher.clone();
@@ -118,7 +118,7 @@ mod tests {
     use super::*;
 
     fn book(id: &str, title: &str, authors: &[&str], status: Status) -> Title {
-        let mut t = Title::new(Kind::Book, title, Date::parse("2026-01-01").unwrap());
+        let mut t = Title::new(title, Date::parse("2026-01-01").unwrap());
         t.id = id.into();
         t.creators = authors.iter().map(|s| s.to_string()).collect();
         t.status = status;

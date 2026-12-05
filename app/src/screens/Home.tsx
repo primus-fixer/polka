@@ -1,32 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Filter, Library, Nav } from '../App';
+import type { Library, Nav } from '../App';
 import { api, message, type Goal, type Title } from '../api';
 import { dayShort, monthTitle, plural } from '../format';
 import { stored } from '@primus-fixer/kit/ui';
 import { haystack, textMatches } from '../translit';
-import { Bar, Cover, Icon, Seg, shortBy } from '../ui';
+import { Bar, Cover, Icon, shortBy } from '../ui';
 import { readPct } from './Card';
 
-export const FILTERS: [Filter, string][] = [
-  ['all', 'Всё'],
-  ['book', 'Книги'],
-  ['screen', 'Кино и сериалы'],
-];
-
-export const passes = (f: Filter) => (t: Title) => f === 'all' || (f === 'book' ? t.kind === 'book' : t.kind !== 'book');
-
-const KIND_LABEL = { book: 'книга', film: 'фильм', series: 'сериал' } as const;
-
-export function kindLabel(t: Title): string {
-  return KIND_LABEL[t.kind];
-}
-
-/** «книга · Стругацкие», «фильм · 2014 · Нолан», «сериал · 2023». */
+/** Подпись в списках: «Стругацкие», у аудиокниги — «Харари · аудио»; без автора — год. */
 export function subLine(t: Title): string {
-  const who = t.creators[0]?.split(' ').pop() ?? '';
-  if (t.kind === 'book') return `книга · ${shortBy(t)}`;
-  if (t.kind === 'film') return ['фильм', t.year, who].filter(Boolean).join(' · ');
-  return ['сериал', t.year].filter(Boolean).join(' · ');
+  return [shortBy(t) || t.year, t.format === 'audio' && 'аудио'].filter(Boolean).join(' · ');
 }
 
 /** Порядок полки: по автору, жанру или году выхода; метка оставляет только записи с ней. */
@@ -79,21 +62,9 @@ export function ordered(list: Title[], order: Order): Title[] {
 
 /** Подпись под обложкой в выбранном порядке: автор, жанр или год. */
 function orderLine(t: Title, order: Order): string {
-  if (order === 'author') return t.kind === 'book' ? shortBy(t) || 'автор не указан' : t.creators[0] || 'автор не указан';
+  if (order === 'author') return shortBy(t) || 'автор не указан';
   if (order === 'genre') return t.genres[0] || 'жанр не указан';
   return t.year || 'год не указан';
-}
-
-export function seriesLine(t: Title): { text: string; pct: number; next: [number, number] | null } {
-  const total = t.seasons.reduce((a, s) => a + s.episodes, 0);
-  const seen = t.seasons.reduce((a, s) => a + s.seen.length, 0);
-  let next: [number, number] | null = null;
-  for (const s of [...t.seasons].sort((a, b) => a.no - b.no)) {
-    for (let ep = 1; ep <= s.episodes && !next; ep++) if (!s.seen.some((x) => x.ep === ep)) next = [s.no, ep];
-    if (next) break;
-  }
-  const text = total === 0 ? 'серии не указаны' : next ? `Сезон ${next[0]} · серия ${next[1]} следующая` : 'все серии просмотрены';
-  return { text, pct: total ? Math.round((seen / total) * 100) : 0, next };
 }
 
 type Props = {
@@ -102,8 +73,6 @@ type Props = {
   wide: boolean;
   view: 'shelf' | 'feed';
   setView: (v: 'shelf' | 'feed') => void;
-  filter: Filter;
-  setFilter: (f: Filter) => void;
   goal: Goal;
   year: number;
   /** Поиск по полке; null — поле убрано. */
@@ -114,7 +83,7 @@ type Props = {
   library: Library;
 };
 
-export default function Home({ titles, nav, wide, view, setView, filter, setFilter, goal, year, query, setQuery, sort, setSort, library }: Props) {
+export default function Home({ titles, nav, wide, view, setView, goal, year, query, setQuery, sort, setSort, library }: Props) {
   const [busy, setBusy] = useState<string | null>(null);
   const [sorting, setSorting] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -133,8 +102,7 @@ export default function Home({ titles, nav, wide, view, setView, filter, setFilt
   const q = query?.trim() ?? '';
   const narrowed = q !== '' || tag !== null;
 
-  const kindPass = passes(filter);
-  const pass = (t: Title) => kindPass(t) && (!tag || t.tags.includes(tag)) && (!q || matches(t, q));
+  const pass = (t: Title) => (!tag || t.tags.includes(tag)) && (!q || matches(t, q));
   const now = titles.filter((t) => t.status === 'doing' && pass(t)).sort((a, b) => (b.started ?? '').localeCompare(a.started ?? ''));
   const byDate = titles
     .filter((t) => (t.status === 'done' || (view === 'feed' && t.status === 'dropped')) && pass(t))
@@ -143,21 +111,15 @@ export default function Home({ titles, nav, wide, view, setView, filter, setFilt
   // Поиск находит и то, что в списке «Хочу».
   const wanted = q ? titles.filter((t) => t.status === 'want' && pass(t)).sort((a, b) => b.added.localeCompare(a.added)) : [];
   const orderLabel = ORDERS.find(([k]) => k === order)?.[2];
-  const booksThisYear = titles.filter((t) => t.kind === 'book' && t.status === 'done' && t.finished?.startsWith(String(year))).length;
+  const booksThisYear = titles.filter((t) => t.status === 'done' && t.finished?.startsWith(String(year))).length;
   const open = (t: Title) => nav.go({ name: 'card', id: t.id });
 
   const quick = async (t: Title) => {
     setBusy(t.id);
     try {
-      if (t.kind === 'series') {
-        const next = seriesLine(t).next;
-        if (!next) return;
-        nav.update(await api.markEpisode(t.id, next[0], next[1], true));
-      } else {
-        nav.update(await api.setStatus(t.id, 'done'));
-        nav.toast(`«${t.title}» — готово. Поставьте оценку`);
-        open(t);
-      }
+      nav.update(await api.setStatus(t.id, 'done'));
+      nav.toast(`«${t.title}» — прочитано. Поставьте оценку`);
+      open(t);
     } catch (e) {
       nav.toast(message(e));
     } finally {
@@ -166,7 +128,7 @@ export default function Home({ titles, nav, wide, view, setView, filter, setFilt
   };
 
   const groups: { key: string; title: string; rows: Title[] }[] = [];
-  if (order) groups.push({ key: 'all', title: 'Готово', rows: finished });
+  if (order) groups.push({ key: 'all', title: 'Прочитано', rows: finished });
   else for (const t of finished) {
     const d = t.finished ?? t.added;
     const key = d.slice(0, 7);
@@ -174,12 +136,7 @@ export default function Home({ titles, nav, wide, view, setView, filter, setFilt
     if (g) g.rows.push(t);
     else groups.push({ key, title: monthTitle(d, year), rows: [t] });
   }
-  const summary = (rows: Title[]) => {
-    const b = rows.filter((r) => r.kind === 'book').length;
-    const f = rows.filter((r) => r.kind === 'film').length;
-    const s = rows.filter((r) => r.kind === 'series').length;
-    return [b && plural(b, 'книга', 'книги', 'книг'), f && plural(f, 'фильм', 'фильма', 'фильмов'), s && plural(s, 'сериал', 'сериала', 'сериалов')].filter(Boolean).join(' · ');
-  };
+  const summary = (rows: Title[]) => plural(rows.length, 'книга', 'книги', 'книг');
 
   const empty = titles.length === 0;
   const pick = (next: ShelfSort) => setSort(next);
@@ -265,7 +222,7 @@ export default function Home({ titles, nav, wide, view, setView, filter, setFilt
 
       {!empty && (
         <div className="home-head">
-          <Seg small label="Что показывать" value={filter} options={FILTERS} onChange={setFilter} />
+          <h2 className="sec">{view === 'shelf' ? 'Полка обложек' : 'Лента по датам'}</h2>
           <div className="seg" role="group" aria-label="Вид" style={{ gridAutoFlow: 'column' }}>
             <button type="button" className={`icon-seg${view === 'shelf' ? ' on' : ''}`} aria-pressed={view === 'shelf'} aria-label="Полка обложек" onClick={() => setView('shelf')}>
               <Icon name="grid" />
@@ -283,7 +240,7 @@ export default function Home({ titles, nav, wide, view, setView, filter, setFilt
             <Icon name="shelf" size={34} />
           </span>
           <h1 className="screen-title">Полка пока пустая</h1>
-          <p className="muted">Добавьте книгу, фильм или сериал: найдите по названию, отсканируйте штрихкод книги или вставьте ссылку на страницу — обложка подтянется сама.</p>
+          <p className="muted">Добавьте книгу: найдите по названию, отсканируйте штрихкод или вставьте ссылку на страницу книги — обложка подтянется сама. А файл EPUB, FB2 или PDF откроется в читалке.</p>
           <button type="button" className="btn primary" onClick={() => nav.go({ name: 'add' })}>
             <Icon name="plus" stroke={2} />
             <span>Добавить</span>
@@ -296,12 +253,9 @@ export default function Home({ titles, nav, wide, view, setView, filter, setFilt
           <h2 className="sec">Сейчас</h2>
           <div className="now" style={{ gridTemplateColumns: `repeat(${wide ? 3 : 1}, minmax(0, 1fr))` }}>
             {now.map((t) => {
-              const s = t.kind === 'series' ? seriesLine(t) : null;
-              const book = t.kind === 'book' ? library.files.find((f) => f.title === t.id) : undefined;
-              const reading = t.kind === 'book' ? library.readings.find((r) => r.title === t.id && r.percent >= 0.5) : undefined;
-              const line = s
-                ? s.text
-                : [t.kind === 'book' ? shortBy(t) : t.year, reading ? `прочитано ${readPct(reading.percent)}` : t.started && `с ${dayShort(t.started)}`].filter(Boolean).join(' · ');
+              const book = library.files.find((f) => f.title === t.id);
+              const reading = library.readings.find((r) => r.title === t.id && r.percent >= 0.5);
+              const line = [shortBy(t), reading ? `прочитано ${readPct(reading.percent)}` : t.started && `с ${dayShort(t.started)}`].filter(Boolean).join(' · ');
               return (
                 <div key={t.id} className="now-row">
                   <button type="button" className="now-open" onClick={() => open(t)}>
@@ -309,7 +263,6 @@ export default function Home({ titles, nav, wide, view, setView, filter, setFilt
                     <span className="lines">
                       <span className="title">{t.title}</span>
                       <span className="sub">{line}</span>
-                      {s && <Bar pct={s.pct} color="var(--work)" />}
                       {reading && <Bar pct={reading.percent} />}
                     </span>
                   </button>
@@ -317,16 +270,16 @@ export default function Home({ titles, nav, wide, view, setView, filter, setFilt
                     <button type="button" className="btn line small" style={{ color: 'var(--own)' }} aria-label={`Читать: ${t.title}`} onClick={() => nav.read(book.hash)}>
                       Читать
                     </button>
-                  ) : (!s || s.next) && (
+                  ) : (
                     <button
                       type="button"
                       className="btn line small"
-                      style={{ color: t.kind === 'book' ? 'var(--own)' : 'var(--work)' }}
+                      style={{ color: 'var(--own)' }}
                       disabled={busy === t.id}
-                      aria-label={s ? `Отметить серию ${s.next?.[1]} сезона ${s.next?.[0]}` : `Отметить как готово: ${t.title}`}
+                      aria-label={`Отметить как прочитанную: ${t.title}`}
                       onClick={() => quick(t)}
                     >
-                      {s ? '+1' : 'Готово'}
+                      Прочитано
                     </button>
                   )}
                 </div>
@@ -336,7 +289,7 @@ export default function Home({ titles, nav, wide, view, setView, filter, setFilt
         </section>
       )}
 
-      {view === 'shelf' && goal.books && filter !== 'screen' && !narrowed && !empty ? (
+      {view === 'shelf' && goal.books && !narrowed && !empty ? (
         <button type="button" className="goal-line" onClick={() => nav.go({ name: 'stats' })}>
           <span className="goal-text">
             <span>Цель на {year} год</span>
@@ -351,7 +304,7 @@ export default function Home({ titles, nav, wide, view, setView, filter, setFilt
       {view === 'shelf' && finished.length > 0 && (
         <section>
           <div className="sec-head">
-            <h2 className="sec">Готово</h2>
+            <h2 className="sec">Прочитано</h2>
             <span className="small muted3">{orderLabel ?? 'сначала новые'}</span>
           </div>
           <div className="shelf" style={{ gridTemplateColumns: `repeat(${wide ? 6 : 3}, minmax(0, 1fr))` }}>
@@ -360,7 +313,7 @@ export default function Home({ titles, nav, wide, view, setView, filter, setFilt
                 <Cover t={t} badge />
                 <span className="lines">
                   <span className="title">{t.title}</span>
-                  <span className="sub small">{order ? orderLine(t, order) : `${kindLabel(t)}${t.finished ? ` · ${dayShort(t.finished)}` : ''}`}</span>
+                  <span className="sub small">{order ? orderLine(t, order) : shortBy(t) || (t.finished ? dayShort(t.finished) : '')}</span>
                 </span>
               </button>
             ))}
@@ -380,7 +333,7 @@ export default function Home({ titles, nav, wide, view, setView, filter, setFilt
                 <Cover t={t} size="mini" />
                 <span className="lines">
                   <span className="title">{t.title}</span>
-                  <span className="sub">{t.status === 'dropped' ? `${subLine(t)} · брошено` : subLine(t)}</span>
+                  <span className="sub">{[subLine(t), t.status === 'dropped' && 'брошено'].filter(Boolean).join(' · ')}</span>
                   {t.tags.length > 0 && (
                     <span className="tags">
                       {t.tags.map((x) => (
@@ -404,7 +357,7 @@ export default function Home({ titles, nav, wide, view, setView, filter, setFilt
         <section>
           <div className="sec-head">
             <h2 className="sec">В «Хочу»</h2>
-            <span className="small muted3">{plural(wanted.length, 'запись', 'записи', 'записей')}</span>
+            <span className="small muted3">{plural(wanted.length, 'книга', 'книги', 'книг')}</span>
           </div>
           {wanted.map((t) => (
             <button key={t.id} type="button" className="feed-row" onClick={() => open(t)}>
@@ -423,7 +376,7 @@ export default function Home({ titles, nav, wide, view, setView, filter, setFilt
 
       {!empty && finished.length === 0 && now.length === 0 && wanted.length === 0 && narrowed && (
         <div className="stack-s">
-          <p className="muted">{q ? `Ничего не нашлось по «${q}»${tag ? ` с меткой «${tag}»` : ''}.` : `Записей с меткой «${tag}» здесь нет.`}</p>
+          <p className="muted">{q ? `Ничего не нашлось по «${q}»${tag ? ` с меткой «${tag}»` : ''}.` : `Книг с меткой «${tag}» здесь нет.`}</p>
           <div className="key-actions">
             {q && (
               <button type="button" className="btn line small" onClick={() => setQuery('')}>

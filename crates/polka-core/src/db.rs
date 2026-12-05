@@ -295,13 +295,13 @@ fn apply(tx: &Transaction, ev: &Event) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Kind, Title, KIND};
+    use crate::model::{Title, KIND};
     use crate::Date;
 
     const KEY: [u8; 32] = [7u8; 32];
 
     fn title(id: &str, name: &str) -> Title {
-        let mut t = Title::new(Kind::Book, name, Date::parse("2026-11-13").unwrap());
+        let mut t = Title::new(name, Date::parse("2026-11-13").unwrap());
         t.id = id.into();
         t
     }

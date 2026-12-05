@@ -1,22 +1,20 @@
-//! Каталоги: поиск книг, фильмов и сериалов, варианты обложек и скачивание выбранной.
+//! Каталоги: поиск книг, варианты обложек и скачивание выбранной.
 //!
 //! Книги ищутся сразу в трёх каталогах (Open Library, Google Books, FantLab) — параллельно.
 //! Найденное складывается в произведения: одинаковые название и автор из разных каталогов
-//! становятся одной строкой, а их обложки — вариантами на выбор.
-//! Фильмы и сериалы — ПоискКино (нужен ключ). Любую страницу книги или фильма можно
-//! добавить по ссылке.
+//! становятся одной строкой, а их обложки — вариантами на выбор. Страницу книги в магазине
+//! или на книжном сайте можно добавить по ссылке.
 
 pub mod fantlab;
 pub mod google;
 pub mod http;
 pub mod link;
 pub mod openlibrary;
-pub mod poiskkino;
 
 use crate::db::sniff_image;
 use crate::error::{Error, Result};
 use crate::isbn;
-use crate::model::{Kind, Season, SourceRef, Title};
+use crate::model::{SourceRef, Title};
 use crate::Date;
 use http::Http;
 use serde::{Deserialize, Serialize};
@@ -34,7 +32,6 @@ pub struct CoverOption {
 /// Найденное произведение — ещё не запись на полке.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Candidate {
-    pub kind: Kind,
     pub title: String,
     #[serde(default)]
     pub original: Option<String>,
@@ -56,24 +53,14 @@ pub struct Candidate {
     #[serde(default)]
     pub sources: Vec<String>,
     #[serde(default)]
-    pub minutes: Option<u32>,
-    #[serde(default)]
-    pub kp: Option<f32>,
-    #[serde(default)]
-    pub imdb: Option<f32>,
-    #[serde(default)]
     pub about: Option<String>,
-    /// Сезоны сериала: (номер, число серий).
-    #[serde(default)]
-    pub seasons: Vec<(u32, u32)>,
     #[serde(default)]
     pub refs: Vec<SourceRef>,
 }
 
 impl Candidate {
-    pub fn new(kind: Kind, title: &str, source: &str) -> Candidate {
+    pub fn new(title: &str, source: &str) -> Candidate {
         Candidate {
-            kind,
             title: title.trim().to_string(),
             original: None,
             creators: Vec::new(),
@@ -84,18 +71,14 @@ impl Candidate {
             genres: Vec::new(),
             covers: Vec::new(),
             sources: vec![source.to_string()],
-            minutes: None,
-            kp: None,
-            imdb: None,
             about: None,
-            seasons: Vec::new(),
             refs: Vec::new(),
         }
     }
 
     /// Запись «Хочу» из найденного; обложку приложение скачивает отдельно.
     pub fn to_title(&self, today: Date) -> Title {
-        let mut t = Title::new(self.kind, &self.title, today);
+        let mut t = Title::new(&self.title, today);
         t.original = self.original.clone();
         t.creators = self.creators.clone();
         t.year = self.year.clone();
@@ -103,16 +86,7 @@ impl Candidate {
         t.isbn = self.isbn.clone();
         t.pages = self.pages;
         t.genres = self.genres.iter().take(4).cloned().collect();
-        t.minutes = self.minutes;
-        t.kp = self.kp;
-        t.imdb = self.imdb;
-        if self.kp.is_some() || self.imdb.is_some() {
-            t.ratings_on = Some(today);
-        }
         t.about = self.about.clone();
-        if self.kind == Kind::Series {
-            t.seasons = self.seasons.iter().map(|(no, eps)| Season { no: *no, episodes: *eps, seen: Vec::new() }).collect();
-        }
         t.sources = self.refs.clone();
         t
     }
@@ -156,7 +130,6 @@ impl Candidate {
 #[derive(Clone, Debug, Default)]
 pub struct Keys {
     pub google: Option<String>,
-    pub poiskkino: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -242,50 +215,14 @@ pub fn lookup_isbn(http: &dyn Http, isbn13: &str, keys: &Keys) -> Found {
     Found { results, failed }
 }
 
-/// Фильмы и сериалы по названию (ПоискКино).
-pub fn search_films(http: &dyn Http, query: &str, keys: &Keys) -> Found {
-    let q = query.trim();
-    if q.chars().count() < 2 {
-        return Found::default();
-    }
-    match poiskkino::search(http, q, keys.poiskkino.as_deref().unwrap_or("")) {
-        Ok(results) => Found { results, failed: Vec::new() },
-        Err(e) => Found { results: Vec::new(), failed: vec![Failure { source: poiskkino::NAME.into(), message: e.to_string() }] },
-    }
+/// Добавление по ссылке — по разметке страницы.
+pub fn from_link(http: &dyn Http, url: &str) -> Result<Candidate> {
+    link::from_link(http, url)
 }
 
-/// Перед выбором обложки — подробности: другие обложки книги, сезоны и режиссёр у кино.
-/// Добавление по ссылке. Кинопоиск — по номеру из адреса через ПоискКино (его страницы программе
-/// не отдаются), остальное — по разметке страницы.
-pub fn from_link(http: &dyn Http, url: &str, keys: &Keys) -> Result<Candidate> {
-    match link::kinopoisk_id(url) {
-        Some(id) => {
-            let key = keys.poiskkino.as_deref().unwrap_or("");
-            if key.trim().is_empty() {
-                return Err(Error::Net("Ссылки Кинопоиска открываются через ПоискКино — укажите ключ ПоискКино в настройках".into()));
-            }
-            poiskkino::details(http, &id, key)
-        }
-        None => link::from_link(http, url),
-    }
-}
-
+/// Перед выбором обложки — подробности: другие обложки той же книги из каталогов.
 pub fn details(http: &dyn Http, c: &Candidate, keys: &Keys) -> Candidate {
     let mut out = c.clone();
-    if c.kind.is_screen() {
-        if let Some(r) = c.refs.iter().find(|r| r.provider == poiskkino::ID) {
-            if let Ok(full) = poiskkino::details(http, &r.id, keys.poiskkino.as_deref().unwrap_or("")) {
-                let covers = std::mem::take(&mut out.covers);
-                out = full;
-                for cov in covers {
-                    if !out.covers.iter().any(|x| x.url == cov.url) {
-                        out.covers.push(cov);
-                    }
-                }
-            }
-        }
-        return out;
-    }
     let google = keys.google.as_deref();
     let more: Vec<CoverOption> = std::thread::scope(|s| {
         let jobs: Vec<_> = c
@@ -438,7 +375,7 @@ mod tests {
     use super::*;
 
     fn book(title: &str, author: &str, source: &str, cover: &str) -> Candidate {
-        let mut c = Candidate::new(Kind::Book, title, source);
+        let mut c = Candidate::new(title, source);
         c.creators = vec![author.into()];
         if !cover.is_empty() {
             c.covers.push(CoverOption { url: cover.into(), source: source.into(), edition: String::new() });
@@ -447,20 +384,10 @@ mod tests {
     }
 
     #[test]
-    fn kinopoisk_links_go_through_poiskkino() {
-        let brat = r#"{"id":41519,"name":"Брат","type":"movie","year":1997,"poster":{"url":"https://image.example/brat.jpg"}}"#;
-        let http = Fake::default().route("https://api.poiskkino.dev/v1.4/movie/41519", 200, brat);
-        let url = "https://www.kinopoisk.ru/film/41519/?utm_source=share";
-        let no_key = from_link(&http, url, &Keys::default()).unwrap_err().to_string();
-        assert!(no_key.contains("ключ ПоискКино"), "{no_key}");
-        let keys = Keys { poiskkino: Some("KEY".into()), ..Keys::default() };
-        let c = from_link(&http, url, &keys).unwrap();
-        assert_eq!((c.title.as_str(), c.kind, c.year.as_deref()), ("Брат", Kind::Film, Some("1997")));
-        assert_eq!(c.covers[0].url, "https://image.example/brat.jpg");
-        assert!(http.seen.lock().unwrap().iter().all(|u| !u.contains("kinopoisk.ru")), "страницу Кинопоиска не запрашиваем");
-        // Другие ссылки — по разметке страницы.
+    fn links_go_by_page_markup() {
         let page = Fake::default().route("https://www.litres.ru/", 200, r#"<meta property="og:title" content="Лавр"><meta property="og:image" content="https://www.litres.ru/c.jpg">"#);
-        assert_eq!(from_link(&page, "https://www.litres.ru/book/lavr/", &keys).unwrap().title, "Лавр");
+        let c = from_link(&page, "https://www.litres.ru/book/lavr/").unwrap();
+        assert_eq!((c.title.as_str(), c.covers[0].url.as_str()), ("Лавр", "https://www.litres.ru/c.jpg"));
     }
 
     #[test]
@@ -530,13 +457,12 @@ mod tests {
     }
 
     #[test]
-    fn series_candidate_to_title() {
-        let mut c = Candidate::new(Kind::Series, "Во все тяжкие", "ПоискКино");
-        c.seasons = vec![(1, 7), (2, 13)];
-        c.kp = Some(8.9);
+    fn candidate_to_title() {
+        let mut c = Candidate::new("Лавр", "FantLab");
+        c.creators = vec!["Евгений Водолазкин".into()];
+        c.genres = (0..6).map(|i| format!("жанр {i}")).collect();
         let t = c.to_title(Date::parse("2026-11-13").unwrap());
-        assert_eq!(t.episodes_total(), 20);
-        assert_eq!(t.ratings_on, Date::parse("2026-11-13"));
+        assert_eq!((t.title.as_str(), t.creators.len(), t.genres.len()), ("Лавр", 1, 4));
         assert!(t.check().is_ok());
     }
 }

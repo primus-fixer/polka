@@ -85,14 +85,12 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: covers
-      # Ключи — секретами: POISKKINO_KEY (без него фильмы пропускаются)
-      # и, по желанию, GOOGLE_BOOKS_KEY.
-      - name: Каталоги — 30 книг и 10 фильмов
+      # Ключ — секретом, по желанию: GOOGLE_BOOKS_KEY.
+      - name: Каталоги — 30 книг
         env:
           GOOGLE_BOOKS_KEY: ${{ secrets.GOOGLE_BOOKS_KEY }}
-          POISKKINO_KEY: ${{ secrets.POISKKINO_KEY }}
         run: |
-          cargo run -q -p polka-core --example cover_check -- docs/cover-check-books.txt docs/cover-check-films.txt | tee cover-summary.txt
+          cargo run -q -p polka-core --example cover_check -- docs/cover-check-books.txt | tee cover-summary.txt
           cat cover-summary.txt >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:

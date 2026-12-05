@@ -28,7 +28,7 @@ pub trait Http: Sync {
 }
 
 /// Как «Полка» представляется каталогам.
-pub const USER_AGENT: &str = "Polka/0.1 (personal book and film tracker)";
+pub const USER_AGENT: &str = "Polka/0.1 (personal book tracker)";
 
 /// Настоящая сеть (ureq + rustls).
 pub struct Net {

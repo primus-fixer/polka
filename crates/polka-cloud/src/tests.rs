@@ -8,7 +8,7 @@ use polka_core::cloud::{self, Cloud, Dir, Round, State};
 use polka_core::db::Store;
 use kit_core::cloud::CloudFail;
 use kit_core::Error;
-use polka_core::model::{Kind, Title, KIND};
+use polka_core::model::{Title, KIND};
 use polka_core::Date;
 use std::sync::atomic::AtomicBool;
 use std::sync::Mutex;
@@ -22,7 +22,7 @@ fn store(dir: &std::path::Path, name: &str, device: &str, demo: bool) -> Mutex<S
         photo[..3].copy_from_slice(&[0xFF, 0xD8, 0xFF]);
         let cover = s.put_blob("image/jpeg", &photo).unwrap();
         for (i, name) in ["Пикник на обочине", "Лавр"].into_iter().enumerate() {
-            let mut t = Title::new(Kind::Book, name, Date::parse("2026-11-14").unwrap());
+            let mut t = Title::new(name, Date::parse("2026-11-14").unwrap());
             t.id = format!("t{i}");
             if i == 0 {
                 t.cover = Some(cover.clone());
@@ -60,7 +60,7 @@ fn phone_and_computer_exchange_through_webdav() {
     let r = round(&c2, &phone, &k2, &mut st2);
     assert_eq!((r.received, r.files_received, r.sent), (2, 1, 0));
     // Телефон добавил книгу — она приходит на компьютер.
-    let mut t = Title::new(Kind::Book, "Щегол", Date::parse("2026-11-14").unwrap());
+    let mut t = Title::new("Щегол", Date::parse("2026-11-14").unwrap());
     t.id = "p1".into();
     phone.lock().unwrap().put(KIND, &t.id, &t).unwrap();
     assert_eq!(round(&c2, &phone, &k2, &mut st2).sent, 1);
