@@ -4,7 +4,7 @@ import { todayIso, yearOf } from './format';
 import { takeBook, takeOpened, takeShared } from './share';
 import { pushWidget } from './widget';
 import { Icon } from './ui';
-import { LockScreen, PinFlow, applyTheme, store, stored, type PinMode, type ThemeMode } from '@primus-fixer/kit/ui';
+import { LockScreen, PinFlow, UpdateNotice, applyTheme, store, stored, type PinMode, type ThemeMode } from '@primus-fixer/kit/ui';
 import Add from './screens/Add';
 import Card from './screens/Card';
 import Home, { readSort, type ShelfSort } from './screens/Home';
@@ -373,6 +373,8 @@ export default function App() {
 
   const overlays = (
     <>
+      {/* «Доступна версия X — Обновить»: проверка при запуске и раз в 6 часов. */}
+      {!locked && <UpdateNotice api={api} />}
       {locked && lock && <LockScreen key={lockKey} status={lock} api={api} names={LOCK_NAMES} onUnlocked={onUnlocked} />}
       {pinFlow && !locked && (
         <PinFlow

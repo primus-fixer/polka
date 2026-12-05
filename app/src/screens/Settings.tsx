@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Nav } from '../App';
 import { api, inApp, message, type Goal, type Settings as S } from '../api';
 import { plural } from '../format';
-import { SCHEMES, type ThemeMode } from '@primus-fixer/kit/ui';
+import { SCHEMES, UpdateSection, type ThemeMode } from '@primus-fixer/kit/ui';
 import { Cut, Seg } from '../ui';
 import { bookCovers, setBookCovers } from '../look';
 import BackupSection from './Backup';
@@ -179,6 +179,8 @@ export default function Settings({ scheme, setScheme, mode, setMode, goal, year,
       <BackupSection nav={nav} />
 
       <SecuritySection sec={security} />
+
+      <UpdateSection api={api} />
 
       <Cut id="data" title="Данные">
         <p className="small muted">

@@ -426,6 +426,12 @@ export const demo: Api = {
     return clone({ ...cloud, backup_password: backup.password, notice });
   },
   onCloud: async () => () => undefined,
+  updateCurrent: async () => __APP_VERSION__,
+  updateCheck: async () => ({ current: __APP_VERSION__, update: null }),
+  updateInstall: async () => {
+    throw 'в демо обновлений нет';
+  },
+  onUpdateProgress: async () => () => undefined,
   bookImport: async () => {
     throw new Error(NO_FILES);
   },
