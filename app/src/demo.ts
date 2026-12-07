@@ -268,6 +268,7 @@ export const demo: Api = {
     setStatus(t, status, todayIso());
     return clone(t);
   },
+  takeCrash: async () => null,
   search: async (): Promise<Found> => {
     await wait(400);
     return { results: clone(results), failed: [{ source: 'Демо', message: 'В браузере каталоги не опрашиваются — показан пример' }] };

@@ -125,6 +125,7 @@ class MainActivity : TauriActivity() {
   private var web: WebView? = null
 
   override fun onCreate(savedInstanceState: Bundle?) {
+    CrashLog.install(this)
 KT
     [ -n "$EDGE" ] && echo "$EDGE"
     cat <<'KT'
@@ -221,6 +222,10 @@ KT
     @JavascriptInterface
     fun takeBook(): String? = book.getAndSet(null)
 
+    /** Прошлый раз «Полка» упала: текст ошибки (один раз), иначе null. */
+    @JavascriptInterface
+    fun takeCrash(): String? = CrashLog.take(applicationContext)
+
     /** Что показать в виджете «Сейчас»: JSON от страницы. */
     @JavascriptInterface
     fun setWidget(json: String) {
@@ -280,6 +285,46 @@ KT
       } catch (e: Exception) {
         null
       }
+    }
+  }
+}
+
+/**
+ * Падение «Полки» на телефоне: ошибка Java или Kotlin, которую никто не поймал, — текстом в файл
+ * (files/crash.txt), а дальше как обычно (система закрывает приложение). При следующем запуске страница
+ * показывает этот текст с кнопкой «Скопировать» (PolkaShare.takeCrash()) — его можно прислать разработчику.
+ */
+object CrashLog {
+  private const val FILE = "crash.txt"
+
+  fun install(context: android.content.Context) {
+    val file = File(context.filesDir, FILE)
+    val next = Thread.getDefaultUncaughtExceptionHandler()
+    if (next is Handler) return
+    Thread.setDefaultUncaughtExceptionHandler(Handler(file, next))
+  }
+
+  fun take(context: android.content.Context): String? {
+    val file = File(context.filesDir, FILE)
+    if (!file.exists()) return null
+    return try {
+      file.readText().ifBlank { null }
+    } catch (e: Exception) {
+      null
+    } finally {
+      file.delete()
+    }
+  }
+
+  private class Handler(private val file: File, private val next: Thread.UncaughtExceptionHandler?) : Thread.UncaughtExceptionHandler {
+    override fun uncaughtException(thread: Thread, e: Throwable) {
+      try {
+        val time = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.ROOT).format(java.util.Date())
+        val head = "$time · ${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) · поток «${thread.name}»"
+        file.writeText((head + "\n" + android.util.Log.getStackTraceString(e)).take(30_000))
+      } catch (_: Throwable) {
+      }
+      next?.uncaughtException(thread, e)
     }
   }
 }

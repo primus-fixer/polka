@@ -1,7 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { api, LOCKED, message, type ClaudeEvent, type Goal, type Imported, type LocalBook, type LockStatus, type Reading, type RemoteBook, type Title } from './api';
+import { api, inApp, LOCKED, message, type ClaudeEvent, type Goal, type Imported, type LocalBook, type LockStatus, type Reading, type RemoteBook, type Title } from './api';
 import { todayIso, yearOf } from './format';
-import { takeBook, takeOpened, takeShared } from './share';
+import { takeBook, takeJavaCrash, takeOpened, takeShared } from './share';
+import CrashSheet from './screens/CrashSheet';
 import { pushWidget } from './widget';
 import { Icon } from './ui';
 import { LockScreen, PinFlow, UpdateNotice, applyTheme, store, stored, type PinMode, type ThemeMode } from '@primus-fixer/kit/ui';
@@ -371,8 +372,23 @@ export default function App() {
     document.querySelector('.main')?.scrollTo(0, 0);
   };
 
+  // Прошлый раз упала (Java на телефоне) или паника в Rust-части — показать текст, чтобы прислать.
+  const [crash, setCrash] = useState<string | null>(null);
+  useEffect(() => {
+    if (!inApp) return;
+    const java = takeJavaCrash();
+    api
+      .takeCrash()
+      .catch(() => null)
+      .then((rust) => {
+        const text = [java, rust].filter(Boolean).join('\n\n');
+        if (text) setCrash(text);
+      });
+  }, []);
+
   const overlays = (
     <>
+      {crash && !locked && <CrashSheet text={crash} onClose={() => setCrash(null)} />}
       {/* «Доступна версия X — Обновить»: проверка при запуске и раз в 6 часов. */}
       {!locked && <UpdateNotice api={api} />}
       {locked && lock && <LockScreen key={lockKey} status={lock} api={api} names={LOCK_NAMES} onUnlocked={onUnlocked} />}

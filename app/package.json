@@ -12,7 +12,7 @@
     "@fontsource/geologica": "^5.3.0",
     "@fontsource/golos-text": "^5.3.0",
     "@fontsource/literata": "^5.3.0",
-    "@primus-fixer/kit": "github:primus-fixer/kit#a54cc75199a9f9ee685508784fb78c4a367cde82",
+    "@primus-fixer/kit": "github:primus-fixer/kit#87beebf39857724f479326c33e9309f633cc1084",
     "@tauri-apps/api": "^2.12.4",
     "@tauri-apps/plugin-barcode-scanner": "^2.5.3",
     "pdfjs-dist": "^6.5.438",

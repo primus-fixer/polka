@@ -1610,3 +1610,18 @@
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+
+/* Текст прошлой ошибки: моноширинный, можно выделить и скопировать руками. */
+.crash-text {
+  width: 100%;
+  min-height: 180px;
+  max-height: 45vh;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-s, 8px);
+  background: var(--bg2, transparent);
+  color: var(--ink);
+  font: 12px/1.45 ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  white-space: pre;
+  resize: vertical;
+}

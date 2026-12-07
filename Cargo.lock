@@ -1000,7 +1000,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1209,7 +1209,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2353,8 +2353,8 @@ dependencies = [
 
 [[package]]
 name = "kit-cloud"
-version = "0.14.0"
-source = "git+https://github.com/primus-fixer/kit?rev=a54cc75199a9f9ee685508784fb78c4a367cde82#a54cc75199a9f9ee685508784fb78c4a367cde82"
+version = "0.14.3"
+source = "git+https://github.com/primus-fixer/kit?rev=87beebf39857724f479326c33e9309f633cc1084#87beebf39857724f479326c33e9309f633cc1084"
 dependencies = [
  "base64 0.22.1",
  "kit-core",
@@ -2365,8 +2365,8 @@ dependencies = [
 
 [[package]]
 name = "kit-core"
-version = "0.14.0"
-source = "git+https://github.com/primus-fixer/kit?rev=a54cc75199a9f9ee685508784fb78c4a367cde82#a54cc75199a9f9ee685508784fb78c4a367cde82"
+version = "0.14.3"
+source = "git+https://github.com/primus-fixer/kit?rev=87beebf39857724f479326c33e9309f633cc1084#87beebf39857724f479326c33e9309f633cc1084"
 dependencies = [
  "argon2",
  "base64 0.22.1",
@@ -2385,8 +2385,8 @@ dependencies = [
 
 [[package]]
 name = "kit-secure"
-version = "0.14.0"
-source = "git+https://github.com/primus-fixer/kit?rev=a54cc75199a9f9ee685508784fb78c4a367cde82#a54cc75199a9f9ee685508784fb78c4a367cde82"
+version = "0.14.3"
+source = "git+https://github.com/primus-fixer/kit?rev=87beebf39857724f479326c33e9309f633cc1084#87beebf39857724f479326c33e9309f633cc1084"
 dependencies = [
  "jni 0.21.1",
  "ndk-context",
@@ -2397,14 +2397,16 @@ dependencies = [
 
 [[package]]
 name = "kit-tauri"
-version = "0.14.0"
-source = "git+https://github.com/primus-fixer/kit?rev=a54cc75199a9f9ee685508784fb78c4a367cde82#a54cc75199a9f9ee685508784fb78c4a367cde82"
+version = "0.14.3"
+source = "git+https://github.com/primus-fixer/kit?rev=87beebf39857724f479326c33e9309f633cc1084#87beebf39857724f479326c33e9309f633cc1084"
 dependencies = [
  "base64 0.22.1",
  "if-addrs",
+ "jni 0.21.1",
  "kit-cloud",
  "kit-core",
  "kit-secure",
+ "ndk-context",
  "qrcode",
  "serde",
  "serde_json",
@@ -3726,7 +3728,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3783,7 +3785,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -4008,9 +4010,9 @@ dependencies = [
 
 [[package]]
 name = "serde_json"
-version = "1.0.154"
+version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7e9cc8b1b85264074fbcc02a88680c4096b1e47df8f739dceb03bf482f04bd6"
+checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
  "itoa",
  "memchr",
@@ -4742,8 +4744,8 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-kit-update"
-version = "0.14.0"
-source = "git+https://github.com/primus-fixer/kit?rev=a54cc75199a9f9ee685508784fb78c4a367cde82#a54cc75199a9f9ee685508784fb78c4a367cde82"
+version = "0.14.3"
+source = "git+https://github.com/primus-fixer/kit?rev=87beebf39857724f479326c33e9309f633cc1084#87beebf39857724f479326c33e9309f633cc1084"
 dependencies = [
  "semver",
  "serde",
@@ -4935,7 +4937,7 @@ dependencies = [
  "getrandom 0.4.3",
  "once_cell",
  "rustix",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5742,7 +5744,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -6079,7 +6081,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7d6f32a0ff4a9f6f01231eb2059cc85479330739333e0e58cadf03b6af2cca10"
 dependencies = [
  "cfg-if",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
