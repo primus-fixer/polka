@@ -19,14 +19,14 @@ serde_json = "1"
 base64 = "0.22"
 getrandom = "0.3"
 polka-core = { path = "../../crates/polka-core" }
-# Общий модуль kit 0.14.0: ключ базы в хранилище системы, PIN-код и вход, обновления
+# Общий модуль kit 0.14.3: ключ базы в хранилище системы, PIN-код и вход, обновления
 # (https://github.com/primus-fixer/kit). Ссылка — на коммит версии; когда у kit появится метка
 # v0.14.0, `rev` заменяется на `tag = "v0.14.0"`.
-kit-core = { git = "https://github.com/primus-fixer/kit", rev = "a54cc75199a9f9ee685508784fb78c4a367cde82" }
-kit-secure = { git = "https://github.com/primus-fixer/kit", rev = "a54cc75199a9f9ee685508784fb78c4a367cde82" }
-kit-tauri = { git = "https://github.com/primus-fixer/kit", rev = "a54cc75199a9f9ee685508784fb78c4a367cde82" }
+kit-core = { git = "https://github.com/primus-fixer/kit", rev = "87beebf39857724f479326c33e9309f633cc1084" }
+kit-secure = { git = "https://github.com/primus-fixer/kit", rev = "87beebf39857724f479326c33e9309f633cc1084" }
+kit-tauri = { git = "https://github.com/primus-fixer/kit", rev = "87beebf39857724f479326c33e9309f633cc1084" }
 # Обновления: новая версия из выпусков на GitHub — «Доступна версия X — Обновить».
-tauri-plugin-kit-update = { git = "https://github.com/primus-fixer/kit", rev = "a54cc75199a9f9ee685508784fb78c4a367cde82" }
+tauri-plugin-kit-update = { git = "https://github.com/primus-fixer/kit", rev = "87beebf39857724f479326c33e9309f633cc1084" }
 # Страница Яндекс ID, где создают пароль приложения для Диска.
 tauri-plugin-opener = "2"
 

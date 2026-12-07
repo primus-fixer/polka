@@ -42,6 +42,7 @@ type Bridge = {
   canSaveImage?(): boolean;
   saveImage?(base64: string, name: string): string | null;
   takeBook?(): string | null;
+  takeCrash?(): string | null;
 };
 
 function bridge(): Bridge | undefined {
@@ -116,6 +117,15 @@ export function takeShared(): string | null {
 export function takeBook(): string | null {
   try {
     return bridge()?.takeBook?.() || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Телефон: прошлый раз «Полка» упала (ошибка Java) — текст ошибки один раз, иначе null. */
+export function takeJavaCrash(): string | null {
+  try {
+    return bridge()?.takeCrash?.() ?? null;
   } catch {
     return null;
   }

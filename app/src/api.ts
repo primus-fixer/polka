@@ -189,6 +189,7 @@ const real = {
   remove: (id: string) => invoke<void>('delete_title', { id }),
   setStatus: (id: string, status: Status) => invoke<Title>('set_status', { id, status, today: todayIso() }),
   search: (query: string) => invoke<Found>('search', { query }),
+  takeCrash: () => invoke<string | null>('take_crash'),
   fromLink: (url: string) => invoke<Candidate>('from_link', { url }),
   details: (candidate: Candidate) => invoke<Candidate>('details', { candidate }),
   add: (candidate: Candidate, coverUrl: string | null, coverLabel: string | null, form: AddForm) =>

@@ -22,6 +22,7 @@ use tauri::{Manager, State};
 mod backup;
 mod claude;
 mod cloud;
+mod crash;
 mod lan;
 mod names;
 mod reader;
@@ -525,6 +526,8 @@ pub fn run() {
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
+            // Паника — текстом в файл: при следующем запуске «Полка» покажет его, чтобы прислать.
+            crash::install(&dir);
             let db = dir.join("polka.db");
             let me = load_identity(&dir)?;
             let key = load_key(&dir, &db)?;
@@ -609,6 +612,7 @@ pub fn run() {
             backup::backup_inspect,
             backup::backup_restore,
             backup::backup_discard,
+            crash::take_crash,
             lan::lan_status,
             lan::lan_scan,
             lan::lan_code_start,
