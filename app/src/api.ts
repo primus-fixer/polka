@@ -163,11 +163,29 @@ export type ClaudeStatus = {
 /** Claude что-то записал: `text` — «Claude: Добавлено: …». */
 export type ClaudeEvent = { id: number; text: string };
 
-/** Файл копии уходит в ядро кусками по 4 МБ: на телефоне его иначе не прочитать. */
-const UPLOAD_CHUNK = 4 << 20;
-
 /** Запущено внутри приложения (Tauri), а не в браузере. */
 export const inApp = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+
+/** Приложение на Android: Tauri там передаёт с экрана в ядро только JSON, байты как есть не проходят. */
+const androidApp = inApp && /android/i.test(navigator.userAgent);
+
+/** Файл (копия или книга) уходит в ядро кусками: на телефоне его иначе не прочитать.
+ *  На Android кусок едет строкой base64 — на треть длиннее, поэтому куски там меньше. */
+const UPLOAD_CHUNK = androidApp ? 2 << 20 : 4 << 20;
+
+/** Кусок файла строкой base64 (без начала «data:…,»). */
+function base64Of(blob: Blob): Promise<string> {
+  if (blob.size === 0) return Promise.resolve('');
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const url = String(reader.result);
+      resolve(url.slice(url.indexOf(',') + 1));
+    };
+    reader.onerror = () => reject(reader.error ?? new Error('Не удалось прочитать файл'));
+    reader.readAsDataURL(blob);
+  });
+}
 
 const real = {
   // Вход: PIN-код, отпечаток или Windows Hello — команды kit-tauri.
@@ -213,7 +231,8 @@ const real = {
   backupUpload: async (file: File, progress?: (done: number, total: number) => void): Promise<string> => {
     let id = 'new';
     for (let at = 0; at < file.size || at === 0; at += UPLOAD_CHUNK) {
-      const part = new Uint8Array(await file.slice(at, at + UPLOAD_CHUNK).arrayBuffer());
+      const blob = file.slice(at, at + UPLOAD_CHUNK);
+      const part = androidApp ? { data: await base64Of(blob) } : new Uint8Array(await blob.arrayBuffer());
       const r = await invoke<{ id: string; size: number }>('backup_upload', part, { headers: { 'x-upload': id, 'x-offset': String(at) } });
       id = r.id;
       progress?.(r.size, file.size);

@@ -5,11 +5,14 @@
 //! а новый телефон получает всё обратно, когда его свяжут с компьютером.
 
 use crate::{err, put_setting, setting, AppState, Res, APP_VERSION};
+use base64::engine::general_purpose::STANDARD as B64;
+use base64::Engine;
 use polka_core::backup::{self, BackupKey, Checked, MadeBy, Reader, Writer};
 use polka_core::db::Store;
 use polka_core::model::{Title, KIND};
 use polka_core::Date;
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use std::fs::File;
 use std::io::{BufReader, BufWriter, Write};
 use std::path::{Path, PathBuf};
@@ -425,13 +428,36 @@ pub struct Upload {
     pub size: u64,
 }
 
+const NOT_BYTES: &str = "ожидались байты файла";
+const BROKEN_CHUNK: &str = "Кусок файла пришёл повреждённым — выберите файл снова";
+
+/// Кусок файла из запроса. С компьютера он приходит байтами как есть. На Android Tauri
+/// передаёт с экрана только JSON, поэтому там кусок едет строкой base64 в поле `data`;
+/// массив чисел (так Tauri на Android сам перекладывает `Uint8Array`) тоже принимаем.
+fn chunk(body: &tauri::ipc::InvokeBody) -> Res<Cow<'_, [u8]>> {
+    use serde_json::Value;
+    use tauri::ipc::InvokeBody;
+    match body {
+        InvokeBody::Raw(data) => Ok(Cow::Borrowed(data)),
+        InvokeBody::Json(Value::Object(fields)) => match fields.get("data") {
+            Some(Value::String(b64)) => B64.decode(b64).map(Cow::Owned).map_err(|_| BROKEN_CHUNK.into()),
+            _ => Err(NOT_BYTES.into()),
+        },
+        InvokeBody::Json(Value::Array(items)) => items
+            .iter()
+            .map(|n| n.as_u64().and_then(|n| u8::try_from(n).ok()))
+            .collect::<Option<Vec<u8>>>()
+            .map(Cow::Owned)
+            .ok_or_else(|| BROKEN_CHUNK.into()),
+        InvokeBody::Json(_) => Err(NOT_BYTES.into()),
+    }
+}
+
 /// Файл (копия или книга) приходит с экрана кусками (на телефоне его иначе не прочитать):
 /// заголовки `x-upload` (номер или `new`) и `x-offset`.
 #[tauri::command]
 pub fn backup_upload(state: State<AppState>, request: tauri::ipc::Request<'_>) -> Res<Upload> {
-    let tauri::ipc::InvokeBody::Raw(data) = request.body() else {
-        return Err("ожидались байты файла".into());
-    };
+    let data = chunk(request.body())?;
     let head = |name: &str| request.headers().get(name).and_then(|v| v.to_str().ok()).map(str::to_string).ok_or_else(|| format!("нет заголовка {name}"));
     let offset: u64 = head("x-offset")?.parse().map_err(|_| "неверное смещение".to_string())?;
     let given = head("x-upload")?;
@@ -447,7 +473,7 @@ pub fn backup_upload(state: State<AppState>, request: tauri::ipc::Request<'_>) -
         return Err("Файл слишком большой для копии «Полки»".into());
     }
     let mut f = std::fs::OpenOptions::new().create(true).append(true).open(&path).map_err(err)?;
-    f.write_all(data).map_err(err)?;
+    f.write_all(&data).map_err(err)?;
     Ok(Upload { id, size: size + data.len() as u64 })
 }
 
@@ -563,6 +589,25 @@ mod tests {
                 "список.txt",
             ]
         );
+    }
+
+    #[test]
+    fn upload_chunks_come_as_bytes_or_as_json_from_android() {
+        use tauri::ipc::InvokeBody;
+        let bytes = [backup::MAGIC.as_slice(), &[0, 1, 0x7f, 0x80, 0xff]].concat();
+        // Компьютер: байты как есть.
+        assert_eq!(&*chunk(&InvokeBody::Raw(bytes.clone())).unwrap(), &bytes[..]);
+        // Android: экран шлёт `{ data: "<base64>" }`, Tauri отдаёт его разобранным JSON.
+        let android: serde_json::Value = serde_json::from_str(&format!(r#"{{"data":"{}"}}"#, B64.encode(&bytes))).unwrap();
+        assert_eq!(&*chunk(&InvokeBody::from(android)).unwrap(), &bytes[..]);
+        // `Uint8Array`, который Tauri на Android сам переложил в массив чисел.
+        assert_eq!(&*chunk(&InvokeBody::from(serde_json::json!(bytes))).unwrap(), &bytes[..]);
+        // Пустой файл — один пустой кусок.
+        assert!(chunk(&InvokeBody::from(serde_json::json!({ "data": "" }))).unwrap().is_empty());
+        assert_eq!(chunk(&InvokeBody::from(serde_json::json!({ "data": "не base64" }))).unwrap_err(), BROKEN_CHUNK);
+        assert_eq!(chunk(&InvokeBody::from(serde_json::json!([1, 256]))).unwrap_err(), BROKEN_CHUNK);
+        assert_eq!(chunk(&InvokeBody::from(serde_json::json!({ "upload": "new" }))).unwrap_err(), NOT_BYTES);
+        assert_eq!(chunk(&InvokeBody::default()).unwrap_err(), NOT_BYTES);
     }
 
     #[test]
