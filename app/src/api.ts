@@ -290,6 +290,8 @@ const real = {
   lanPairQr: (uri: string) => invoke<PairResult>('lan_pair_qr', { uri }),
   lanSyncNow: (id: string) => invoke<PairResult>('lan_sync_now', { id }),
   lanUnpair: (id: string) => invoke<LanView>('lan_unpair', { id }),
+  /** Брандмауэр Windows: разрешить входящие подключения из домашней сети (Windows спросит подтверждение). */
+  lanFirewallAllow: () => invoke<LanView>('lan_firewall_allow'),
   /** Обмен по Wi-Fi или связь по коду: `received` — сколько нового пришло. */
   onLan: async (listener: (e: LanEvent) => void): Promise<() => void> => {
     const { listen } = await import('@tauri-apps/api/event');

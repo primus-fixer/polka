@@ -376,6 +376,7 @@ export const demo: Api = {
     throw new Error('В демо обмен по Wi-Fi не работает');
   },
   lanUnpair: async () => clone(lan),
+  lanFirewallAllow: async () => clone(lan),
   onLan: async () => () => undefined,
   coverBlob: async (id) => (await fetch(id)).blob(),
   saveImage: async (name, data) => {
