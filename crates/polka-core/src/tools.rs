@@ -1002,7 +1002,7 @@ mod tests {
         edited.note = "Перечитать".into();
         put(&mut st, &edited);
         assert!(!still_current(&st, &c.items).unwrap());
-        assert!(plan(&st, today(), "mark_episodes", &json!({ "id": "lavr", "season": 1 }), None).is_err(), "серий больше нет");
+        assert!(plan(&st, today(), "no_such_tool", &json!({ "id": "lavr" }), None).is_err(), "незнакомое действие — ошибка");
 
         let c = apply_ok(&mut st, "delete_title", json!({ "id": "piknik" }));
         assert!(st.get::<Title>(KIND, "piknik").unwrap().is_none());

@@ -1,5 +1,5 @@
 //! Добавление по ссылке: страница книги (Литрес, LiveLib, Лабиринт, Читай-город и другие).
-//! Сначала разметка schema.org (JSON-LD), затем Open Graph. Страницы фильмов и сериалов не берём.
+//! Сначала разметка schema.org (JSON-LD), затем Open Graph. Страницы с видео не берём: это не книга.
 
 use super::http::{status_error, Http};
 use super::{clean_text, year_in, Candidate, CoverOption};
@@ -183,7 +183,7 @@ fn from_og(html: &str, source: &str, url: &str) -> Option<Candidate> {
     let title = get("og:title")?;
     // «Название — Автор | Магазин»: имя сайта отрезаем.
     let title = clean_text(title.split(" | ").next().unwrap_or(&title), 300);
-    // Страница фильма или сериала — не книга.
+    // Страница с видео (обзор, лекция) — не книга.
     if get("og:type").is_some_and(|t| t.starts_with("video")) {
         return None;
     }
@@ -295,10 +295,10 @@ mod tests {
     }
 
     #[test]
-    fn film_pages_are_not_books() {
-        let movie = r#"<script type="application/ld+json">{"@type":"Movie","name":"Брат"}</script>
-            <meta property="og:type" content="video.movie"><meta property="og:title" content="Брат">"#;
-        assert!(parse_page(movie, "https://www.kinopoisk.ru/film/41519/").is_none());
+    fn video_pages_are_not_books() {
+        let video = r#"<script type="application/ld+json">{"@type":"VideoObject","name":"Обзор «Лавра»"}</script>
+            <meta property="og:type" content="video.other"><meta property="og:title" content="Обзор «Лавра»">"#;
+        assert!(parse_page(video, "https://video.example/watch/41519").is_none());
     }
 
     #[test]

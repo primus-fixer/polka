@@ -327,10 +327,10 @@ export default function PdfReader({ hash, at, nav, titles, onClose }: { hash: st
       if (synced && (!local || synced.at > local.at + 30)) {
         if (synced.book === hash) {
           start = { page: synced.chapter + 1, frac: Math.min(0.999, synced.offset / 10_000) };
-          if (synced.percent >= 0.5) note = 'Продолжаем с места, где читали на другом устройстве';
+          if (synced.percent >= 0.5) note = 'Продолжаем с другого устройства';
         } else {
           start = { page: Math.min(d.numPages, Math.floor((synced.percent / 100) * d.numPages) + 1), frac: 0 };
-          note = `Продолжаем примерно с ${Math.round(synced.percent)} % — как на другом устройстве`;
+          note = `Примерно ${Math.round(synced.percent)} % — как на другом устройстве`;
         }
       } else if (local) {
         start = { page: local.page, frac: local.frac };

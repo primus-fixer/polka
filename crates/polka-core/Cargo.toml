@@ -1,6 +1,6 @@
 [package]
 name = "polka-core"
-description = "Ядро «Полки»: книги, фильмы и сериалы, каталоги и обложки, зашифрованная база"
+description = "Ядро «Полки»: книги, каталоги и обложки, читалка, зашифрованная база"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

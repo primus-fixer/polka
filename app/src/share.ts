@@ -1,22 +1,12 @@
 /** «Поделиться» → «Полка» на Android: текст из другого приложения — ссылка и, если есть, название. */
 
-/** Сайты кино: ссылку с них «Полка» (только книги) не открывает. */
-const FILM_SITES = /(^|\.)(kinopoisk\.ru|ivi\.ru|okko\.tv|kion\.ru|start\.ru|premier\.one|wink\.ru|more\.tv|kino\.mail\.ru|imdb\.com|letterboxd\.com|netflix\.com)$/i;
-
-/** Обороты, которыми приложения обрамляют ссылку: «Посмотрите … на Кинопоиске». */
+/** Обороты, которыми приложения обрамляют ссылку: «Читайте … на Литрес». */
 const NOISE =
-  /(?<!\p{L})(посмотрите|смотрите|смотри|посмотри|читайте|читай|почитай|почитайте|слушайте|послушайте|рекомендую|советую|нашёл|нашел|нашла|на кинопоиске|на литрес[еа]?|в литрес[еа]?|на livelib|на лабиринте|в читай-городе|в приложении)(?!\p{L})/giu;
-/** «Слушайте аудиокнигу Щегол» → «Щегол»: слово-вид в начале — не часть названия. «Фильм» и «сериал»
- * тоже: по названию фильма часто ищут книгу, по которой он снят. */
-const LEAD = /^(аудиокнигу|аудиокнига|электронную книгу|книгу|книга|фильм|сериал)\s+/iu;
+  /(?<!\p{L})(посмотрите|смотрите|смотри|посмотри|читайте|читай|почитай|почитайте|слушайте|послушайте|рекомендую|советую|нашёл|нашел|нашла|на литрес[еа]?|в литрес[еа]?|на livelib|на лабиринте|в читай-городе|в приложении)(?!\p{L})/giu;
+/** «Слушайте аудиокнигу Щегол» → «Щегол»: слово-вид в начале — не часть названия. */
+const LEAD = /^(аудиокнигу|аудиокнига|электронную книгу|книгу|книга)\s+/iu;
 
-/** `film` — ссылка с сайта кино. */
-export type Shared = { url: string | null; title: string; film: boolean };
-
-export function hostOf(url: string): string {
-  const rest = url.split('://')[1] ?? '';
-  return (rest.split(/[/?#]/)[0] ?? '').split('@').pop()?.split(':')[0]?.toLowerCase() ?? '';
-}
+export type Shared = { url: string | null; title: string };
 
 export function parseShared(text: string): Shared {
   const m = /https?:\/\/[^\s<>"«»]+/i.exec(text);
@@ -30,8 +20,7 @@ export function parseShared(text: string): Shared {
     .replace(LEAD, '')
     .slice(0, 120)
     .trim();
-  const film = !!url && FILM_SITES.test(hostOf(url));
-  return { url: url && url.length > 'https://'.length + 3 ? url : null, title: title.length >= 2 ? title : '', film };
+  return { url: url && url.length > 'https://'.length + 3 ? url : null, title: title.length >= 2 ? title : '' };
 }
 
 type Bridge = {

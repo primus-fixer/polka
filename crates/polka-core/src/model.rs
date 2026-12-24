@@ -1,8 +1,7 @@
 //! Запись на полке — книга.
 //!
 //! Одна запись — одно произведение. Статус — «Хочу», «Читаю», «Прочитано» или «Брошено».
-//! До 0.13.0 на полке были и фильмы с сериалами; такие записи (если они где-то остались)
-//! читаются как книги — лишние поля пропускаются.
+//! Незнакомые поля записи (их могла добавить другая версия) пропускаются.
 
 use crate::date::Date;
 use crate::error::{bad, Result};
@@ -251,7 +250,7 @@ mod tests {
     }
 
     #[test]
-    fn json_round_trip_and_old_records() {
+    fn json_round_trip_and_unknown_fields() {
         let mut t = Title::new("Лавр", d("2026-10-10"));
         t.id = "lavr".into();
         t.pages = Some(440);
@@ -260,9 +259,9 @@ mod tests {
         assert!(!s.contains("\"kind\""));
         let back: Title = serde_json::from_str(&s).unwrap();
         assert_eq!(back, t);
-        // Запись до 0.13.0 — с видом и сезонами — читается: лишнее пропускается.
-        let old = r#"{"id":"bb","kind":"series","title":"Во все тяжкие","status":"doing","added":"2026-10-15","kp":8.9,"seasons":[{"no":1,"episodes":7,"seen":[]}]}"#;
-        let t: Title = serde_json::from_str(old).unwrap();
-        assert_eq!((t.id.as_str(), t.title.as_str(), t.status), ("bb", "Во все тяжкие", Status::Doing));
+        // Запись другой версии, с незнакомыми полями, читается: лишнее пропускается.
+        let other = r#"{"id":"bb","kind":"x","title":"Щегол","status":"doing","added":"2026-10-15","score":8.9,"parts":[{"no":1,"seen":[]}]}"#;
+        let t: Title = serde_json::from_str(other).unwrap();
+        assert_eq!((t.id.as_str(), t.title.as_str(), t.status), ("bb", "Щегол", Status::Doing));
     }
 }

@@ -382,11 +382,11 @@ export default function Reader({ hash, at, nav, titles, onClose }: { hash: strin
       const clamp = (c: number) => Math.max(0, Math.min(last, c));
       let start: { chapter: number; target: Target; note?: string } = { chapter: 0, target: { offset: 0 } };
       if (synced && (!local || synced.at > local.at + 30)) {
-        const elsewhere = synced.percent >= 0.5 ? 'Продолжаем с места, где читали на другом устройстве' : undefined;
+        const elsewhere = synced.percent >= 0.5 ? 'Продолжаем с другого устройства' : undefined;
         if (synced.book === hash) start = { chapter: clamp(synced.chapter), target: { offset: synced.offset }, note: elsewhere };
         else {
           const at = atPercent(view, synced.percent);
-          start = { chapter: at.chapter, target: { fraction: at.fraction }, note: `Продолжаем примерно с ${Math.round(synced.percent)} % — как на другом устройстве` };
+          start = { chapter: at.chapter, target: { fraction: at.fraction }, note: `Примерно ${Math.round(synced.percent)} % — как на другом устройстве` };
         }
       } else if (local) {
         start = { chapter: clamp(local.chapter), target: { offset: local.offset } };

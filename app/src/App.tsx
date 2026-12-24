@@ -1,10 +1,11 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { api, inApp, LOCKED, message, type ClaudeEvent, type Goal, type Imported, type LocalBook, type LockStatus, type Reading, type RemoteBook, type Title } from './api';
 import { todayIso, yearOf } from './format';
 import { takeBook, takeJavaCrash, takeOpened, takeShared } from './share';
 import CrashSheet from './screens/CrashSheet';
 import { pushWidget } from './widget';
-import { Icon } from './ui';
+import { useAndroidBack } from './reader/ui';
+import { Icon, Logo } from './ui';
 import { LockScreen, PinFlow, UpdateNotice, applyTheme, store, stored, type PinMode, type ThemeMode } from '@primus-fixer/kit/ui';
 import Add from './screens/Add';
 import Card from './screens/Card';
@@ -29,9 +30,20 @@ export type Route =
   /** `open` — раздел, который открыть и показать (переход из другого экрана). */
   | { name: 'settings'; open?: string }
   | { name: 'add'; replace?: string; shared?: string }
-  | { name: 'card'; id: string }
+  /** `rate` — книгу только что дочитали: карточка сама просит оценку. */
+  | { name: 'card'; id: string; rate?: boolean }
   | { name: 'reader'; hash: string; at?: ReaderAt; pdf?: boolean };
 
+/** Экран, на который можно вернуться, и как далеко он был прокручен. */
+type Stop = { route: Route; scroll: number };
+
+const mainScroll = () => document.querySelector('.main')?.scrollTop ?? 0;
+
+/** Шаг назад с вложенного экрана: окно поверх закрывается, иначе — «Назад» в верхней строке. */
+function stepBack() {
+  if (document.querySelector('.sheet-back')) window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+  else document.querySelector<HTMLButtonElement>('.main .topbar > .icon-btn')?.click();
+}
 
 export type Nav = {
   go: (r: Route) => void;
@@ -41,6 +53,7 @@ export type Nav = {
   removed: (id: string) => void;
   /** Вся полка заново — после восстановления из копии. */
   replaceAll: (list: Title[]) => void;
+  /** Сообщение внизу; пустая строка — убрать то, что показано. */
   toast: (text: string) => void;
   /** Открыть книгу в читалке (по хешу файла); `at` — сразу на этом месте. */
   read: (hash: string, at?: ReaderAt) => void;
@@ -74,7 +87,9 @@ export default function App() {
   const [titles, setTitles] = useState<Title[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [route, setRoute] = useState<Route>({ name: 'home' });
-  const [history, setHistory] = useState<Route[]>([]);
+  const [history, setHistory] = useState<Stop[]>([]);
+  // Куда прокрутить экран после перехода: новый — к началу, при возврате — туда, где он был.
+  const scrollTo = useRef<number | null>(null);
   const [toast, showToast] = useState<string | null>(null);
   // Claude записал что-то через коннектор: сообщение с кнопкой «Вернуть».
   const [claudeNote, setClaudeNote] = useState<ClaudeEvent | null>(null);
@@ -106,6 +121,8 @@ export default function App() {
   const [view, setView] = useState<'shelf' | 'feed'>(() => (stored('polka.view', 'shelf') === 'feed' ? 'feed' : 'shelf'));
   // Поиск по полке: null — поле убрано. Не запоминается между запусками.
   const [query, setQuery] = useState<string | null>(null);
+  // Раскрыты ли порядок и метки: при возврате из карточки полка — такая же, какой была.
+  const [sorting, setSorting] = useState(false);
   // Порядок полки и метка — запоминаются.
   const [sort, setSort] = useState<ShelfSort>(readSort);
   const [scheme, setScheme] = useState(() => stored('polka.scheme', 'shield'));
@@ -199,7 +216,8 @@ export default function App() {
       setTitles((ts) => (ts.some((x) => x.id === r.title.id) ? ts.map((x) => (x.id === r.title.id ? r.title : x)) : [...ts, r.title]));
       loadLibrary();
       setToast(r.created ? `«${r.title.title}» — теперь на полке, в «Читаю»` : null);
-      setHistory((h) => [...h.slice(-20), routeRef.current]);
+      const scroll = mainScroll();
+      setHistory((h) => [...h.slice(-20), { route: routeRef.current, scroll }]);
       setRoute({ name: 'reader', hash: r.hash, pdf: r.format === 'pdf' });
     },
     [loadLibrary],
@@ -253,7 +271,7 @@ export default function App() {
       // Из виджета «Сейчас»: открыть запись (или просто «Полку»).
       const open = takeOpened();
       if (open) {
-        setHistory([{ name: 'home' }]);
+        setHistory([{ route: { name: 'home' }, scroll: 0 }]);
         setRoute({ name: 'card', id: open });
       }
       // Книгу открыли «С помощью…» или прислали через «Поделиться»: файл уже у приложения.
@@ -267,7 +285,7 @@ export default function App() {
       }
       const text = takeShared();
       if (!text) return;
-      setHistory([{ name: 'home' }]);
+      setHistory([{ route: { name: 'home' }, scroll: 0 }]);
       setRoute({ name: 'add', shared: text });
     };
     check();
@@ -339,12 +357,16 @@ export default function App() {
   const nav: Nav = useMemo(
     () => ({
       go: (r) => {
-        setHistory([...history.slice(-20), route]);
+        // Книгу добавили — из её карточки возвращаемся на полку, а не к пустому поиску.
+        const added = route.name === 'add' && r.name === 'card';
+        if (!added) setHistory([...history.slice(-20), { route, scroll: mainScroll() }]);
+        scrollTo.current = 0;
         setRoute(r);
-        document.querySelector('.main')?.scrollTo(0, 0);
       },
       back: () => {
-        setRoute(history[history.length - 1] ?? { name: 'home' });
+        const stop = history[history.length - 1];
+        scrollTo.current = stop?.scroll ?? 0;
+        setRoute(stop?.route ?? { name: 'home' });
         setHistory(history.slice(0, -1));
       },
       update: (t) => setTitles((ts) => (ts.some((x) => x.id === t.id) ? ts.map((x) => (x.id === t.id ? t : x)) : [...ts, t])),
@@ -352,7 +374,7 @@ export default function App() {
       replaceAll: setTitles,
       toast: setToast,
       read: (hash, at) => {
-        setHistory([...history.slice(-20), route]);
+        setHistory([...history.slice(-20), { route, scroll: mainScroll() }]);
         setRoute({ name: 'reader', hash, at, pdf: libraryRef.current.files.some((f) => f.hash === hash && f.format === 'pdf') });
       },
       importBook: (file, title) => {
@@ -368,9 +390,36 @@ export default function App() {
 
   const goTab = (id: (typeof TABS)[number]['id']) => {
     setHistory([]);
+    scrollTo.current = 0;
     setRoute({ name: id } as Route);
-    document.querySelector('.main')?.scrollTo(0, 0);
+    // Тот же раздел ещё раз — к его началу.
+    if (route.name === id) document.querySelector('.main')?.scrollTo(0, 0);
   };
+
+  useLayoutEffect(() => {
+    const main = document.querySelector('.main');
+    // Пока открыта читалка, экрана под ней нет: место ждёт возврата.
+    if (!main || scrollTo.current === null) return;
+    main.scrollTop = scrollTo.current;
+    scrollTo.current = null;
+  }, [route, loaded]);
+
+  // Esc на компьютере и «Назад» на Android — шаг назад с вложенного экрана.
+  const nested = (route.name === 'card' || route.name === 'add') && !locked && !pinFlow;
+  useEffect(() => {
+    if (!nested) return;
+    // На захвате: окно поверх закрывает Esc само, и до него видно, что оно ещё открыто.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || !e.isTrusted || document.querySelector('.sheet-back')) return;
+      const el = document.activeElement;
+      // Из поля с текстом Esc сначала выводит курсор (заметка при этом сохраняется).
+      if ((el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) && el.value) return el.blur();
+      stepBack();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [nested]);
+  useAndroidBack(stepBack, nested);
 
   // Прошлый раз упала (Java на телефоне) или паника в Rust-части — показать текст, чтобы прислать.
   const [crash, setCrash] = useState<string | null>(null);
@@ -454,7 +503,7 @@ export default function App() {
     );
   }
 
-  const prevTab = [...history].reverse().find((r) => r.name === 'want' || r.name === 'stats' || r.name === 'home');
+  const prevTab = [...history].map((h) => h.route).reverse().find((r) => r.name === 'want' || r.name === 'stats' || r.name === 'home');
   const tab = route.name === 'card' || route.name === 'add' ? (prevTab?.name ?? 'home') : route.name;
   const showNav = !wide && route.name !== 'add';
   const showFab = !wide && (route.name === 'home' || route.name === 'want');
@@ -462,7 +511,7 @@ export default function App() {
   let body;
   if (!loaded) body = <p className="muted">Открываю полку…</p>;
   else if (route.name === 'home') body = (
-      <Home titles={titles} nav={nav} wide={wide} view={view} setView={setView} goal={goal} year={year} query={query} setQuery={setQuery} sort={sort} setSort={setSort} library={library} />
+      <Home titles={titles} nav={nav} view={view} setView={setView} goal={goal} year={year} query={query} setQuery={setQuery} sort={sort} setSort={setSort} sorting={sorting} setSorting={setSorting} library={library} />
     );
   else if (route.name === 'want') body = <Want titles={titles} nav={nav} />;
   else if (route.name === 'stats') body = <Stats titles={titles} nav={nav} library={library} />;
@@ -471,14 +520,17 @@ export default function App() {
   else if (route.name === 'add') body = <Add key={route.shared ?? 'add'} titles={titles} nav={nav} replace={titles.find((t) => t.id === route.replace)} shared={route.shared} />;
   else {
     const t = titles.find((x) => x.id === route.id);
-    body = t ? <Card key={t.id} t={t} titles={titles} nav={nav} wide={wide} library={library} onForget={loadLibrary} /> : <p className="muted">Запись удалена.</p>;
+    body = t ? <Card key={t.id} t={t} titles={titles} nav={nav} library={library} rate={route.rate} onForget={loadLibrary} /> : <p className="muted">Запись удалена.</p>;
   }
 
   return (
     <div className={wide ? 'app wide' : 'app phone'}>
       {wide && (
         <aside className="side" aria-label="Разделы">
-          <p className="wordmark num">Полка</p>
+          <p className="wordmark num">
+            <Logo />
+            Полка
+          </p>
           <button type="button" className="btn primary side-add" onClick={() => nav.go({ name: 'add' })}>
             <Icon name="plus" stroke={2} />
             <span>Добавить</span>

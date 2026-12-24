@@ -8,9 +8,8 @@ Google Books и Open Library так же, как приложение, и ска
 **Цель:** обложка нашлась и скачалась минимум у 8 книг из 10. Если русские книги находятся заметно хуже,
 до следующих этапов решаем, какой каталог добавить.
 
-Списки — [cover-check-books.txt](cover-check-books.txt) (15 русских и 15 английских книг) и
-[cover-check-films.txt](cover-check-films.txt) (10 фильмов и сериалов). Можно заменить своими:
-строка — «Название — Автор», фильм — «Название (год)».
+Список — [cover-check-books.txt](cover-check-books.txt) (15 русских и 15 английских книг). Можно заменить своим:
+строка — «Название — Автор».
 
 ## Как запустить
 
@@ -18,8 +17,8 @@ Google Books и Open Library так же, как приложение, и ска
 
 **В GitHub** — проще всего, ничего ставить не нужно. Проверка запускается сама после каждого пуша в main.
 
-1. Добавьте секреты (**Settings → Secrets and variables → Actions**): `POISKKINO_KEY` — для фильмов и, по желанию,
-   `GOOGLE_BOOKS_KEY`: из сети GitHub Google отвечает и без ключа. Где взять ключи — в [stage-1.md](stage-1.md).
+1. По желанию добавьте секрет (**Settings → Secrets and variables → Actions**) `GOOGLE_BOOKS_KEY`: из сети GitHub
+   Google отвечает и без ключа. Где взять ключ — в [stage-1.md](stage-1.md).
 2. **Actions → Проверки → Run workflow.** Через несколько минут итог появится на странице запуска,
    а отчёт с картинками — в **Artifacts** (`cover-report`).
 
@@ -27,13 +26,10 @@ Google Books и Open Library так же, как приложение, и ска
 
 ```bash
 cargo run -p polka-core --example cover_check -- docs/cover-check-books.txt
-# с фильмами — ключ ПоискКино из Telegram-бота @poiskkinodev_bot:
-POISKKINO_KEY=ваш-ключ cargo run -p polka-core --example cover_check -- docs/cover-check-books.txt docs/cover-check-films.txt
 ```
 
-В Windows (PowerShell) ключ задаётся так: `$env:POISKKINO_KEY="ваш-ключ"`, затем та же команда.
-Ключ Google Books задаётся так же — `GOOGLE_BOOKS_KEY`. Он нужен, если Google отвечает «квота исчерпана»:
-без ключа так бывает из некоторых сетей.
+Если Google отвечает «квота исчерпана» (без ключа так бывает из некоторых сетей), нужен ключ Google Books.
+В Windows (PowerShell) он задаётся так: `$env:GOOGLE_BOOKS_KEY="ваш-ключ"`, затем та же команда.
 
 **Через Claude** — откройте этот чат в приложении Claude на компьютере и напишите «запусти проверку
 обложек»: если на компьютере установлен Rust, Claude запустит её сам и разберёт отчёт.
@@ -49,7 +45,6 @@ POISKKINO_KEY=ваш-ключ cargo run -p polka-core --example cover_check -- d
   на английском:   14 из 15
   FantLab: варианты обложки у 13 книг
   …
-Постер скачался: 10 из 10 фильмов и сериалов
 Цель этапа 0 (обложка минимум у 8 книг из 10): выполнена
 ```
 

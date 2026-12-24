@@ -81,12 +81,12 @@ export const THEME_ORDER: [ReaderTheme, string][] = [
   ['dark', THEMES.dark.label],
 ];
 
-/** Android: системная кнопка «Назад» — сначала закрывает панели читалки, потом книгу. */
-export function useAndroidBack(handler: () => void) {
+/** Android: системная кнопка «Назад» — в читалке сначала закрывает панели, потом книгу; на вложенном экране — шаг назад. */
+export function useAndroidBack(handler: () => void, on = true) {
   const ref = useRef(handler);
   ref.current = handler;
   useEffect(() => {
-    if (!isMobileApp) return;
+    if (!isMobileApp || !on) return;
     let listener: { unregister(): Promise<void> } | null = null;
     let gone = false;
     import('@tauri-apps/api/app')
@@ -100,7 +100,7 @@ export function useAndroidBack(handler: () => void) {
       gone = true;
       listener?.unregister().catch(() => undefined);
     };
-  }, []);
+  }, [on]);
 }
 
 /** Экран не гаснет, пока книга открыта; ушли из приложения — `onHide` (записать место). */

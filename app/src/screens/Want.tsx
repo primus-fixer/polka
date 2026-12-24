@@ -27,7 +27,7 @@ export default function Want({ titles, nav }: { titles: Title[]; nav: Nav }) {
         <h1 className="screen-title">Хочу</h1>
         <p className="small muted">{list.length === 0 ? 'Список пуст — сюда попадают книги, которые хочется прочитать' : plural(list.length, 'книга', 'книги', 'книг')}</p>
       </div>
-      <div>
+      <div className="rows">
         {list.map((t) => (
           <div key={t.id} className="now-row">
             <button type="button" className="now-open" onClick={() => nav.go({ name: 'card', id: t.id })}>

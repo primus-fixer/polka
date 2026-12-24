@@ -12,14 +12,15 @@ export function subLine(t: Title): string {
   return [shortBy(t) || t.year, t.format === 'audio' && 'аудио'].filter(Boolean).join(' · ');
 }
 
-/** Порядок полки: по автору, жанру или году выхода; метка оставляет только записи с ней. */
-export type Order = 'author' | 'genre' | 'year';
+/** Порядок полки: по автору, жанру, году выхода или оценке; без выбора — по дате чтения. Метка оставляет только записи с ней. */
+export type Order = 'author' | 'genre' | 'year' | 'rating';
 export type ShelfSort = { order: Order | null; tag: string | null };
 
 export const ORDERS: [Order, string, string][] = [
   ['author', 'Автор', 'по автору'],
   ['genre', 'Жанр', 'по жанру'],
-  ['year', 'Год', 'по году выхода'],
+  ['year', 'Год выхода', 'по году выхода'],
+  ['rating', 'Оценка', 'по оценке'],
 ];
 
 /** Последний выбор порядка и метки на этом устройстве. */
@@ -39,7 +40,7 @@ const collator = new Intl.Collator('ru', { sensitivity: 'base', numeric: true })
 const surname = (t: Title) => (t.creators[0] ?? '').trim().split(/\s+/).pop() ?? '';
 const yearNo = (t: Title) => Number(/\d{4}/.exec(t.year ?? '')?.[0] ?? 0);
 
-/** Записи в выбранном порядке; у кого нет автора, жанра или года — в конце. */
+/** Записи в выбранном порядке; у кого нет автора, жанра, года или оценки — в конце. */
 export function ordered(list: Title[], order: Order): Title[] {
   const byTitle = (a: Title, b: Title) => collator.compare(a.title, b.title);
   const text = (key: (t: Title) => string) => (a: Title, b: Title) => {
@@ -52,17 +53,21 @@ export function ordered(list: Title[], order: Order): Title[] {
       ? text(surname)
       : order === 'genre'
         ? text((t) => t.genres[0] ?? '')
-        : (a: Title, b: Title) => {
-            const [x, y] = [yearNo(a), yearNo(b)];
-            if (!x !== !y) return x ? -1 : 1;
-            return y - x || byTitle(a, b);
-          };
+        : order === 'rating'
+          ? // С равной оценкой — недавно прочитанные раньше.
+            (a: Title, b: Title) => (b.rating ?? 0) - (a.rating ?? 0) || (b.finished ?? b.added).localeCompare(a.finished ?? a.added)
+          : (a: Title, b: Title) => {
+              const [x, y] = [yearNo(a), yearNo(b)];
+              if (!x !== !y) return x ? -1 : 1;
+              return y - x || byTitle(a, b);
+            };
   return [...list].sort(cmp);
 }
 
 /** Подпись под обложкой в выбранном порядке: автор, жанр или год. */
 function orderLine(t: Title, order: Order): string {
   if (order === 'author') return shortBy(t) || 'автор не указан';
+  if (order === 'rating') return shortBy(t) || (t.rating ? '' : 'без оценки');
   if (order === 'genre') return t.genres[0] || 'жанр не указан';
   return t.year || 'год не указан';
 }
@@ -70,7 +75,6 @@ function orderLine(t: Title, order: Order): string {
 type Props = {
   titles: Title[];
   nav: Nav;
-  wide: boolean;
   view: 'shelf' | 'feed';
   setView: (v: 'shelf' | 'feed') => void;
   goal: Goal;
@@ -80,16 +84,21 @@ type Props = {
   setQuery: (q: string | null) => void;
   sort: ShelfSort;
   setSort: (s: ShelfSort) => void;
+  /** Раскрыты ли порядок и метки. */
+  sorting: boolean;
+  setSorting: (on: boolean) => void;
   library: Library;
 };
 
-export default function Home({ titles, nav, wide, view, setView, goal, year, query, setQuery, sort, setSort, library }: Props) {
+export default function Home({ titles, nav, view, setView, goal, year, query, setQuery, sort, setSort, sorting, setSorting, library }: Props) {
   const [busy, setBusy] = useState<string | null>(null);
-  const [sorting, setSorting] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const searching = query !== null;
+  // Курсор — в поле, только когда поиск открыли сейчас, а не при возврате из карточки.
+  const wasSearching = useRef(searching);
   useEffect(() => {
-    if (searching) input.current?.focus();
+    if (searching && !wasSearching.current) input.current?.focus({ preventScroll: true });
+    wasSearching.current = searching;
   }, [searching]);
 
   // Метки с полки — чаще встречающиеся первыми.
@@ -118,8 +127,9 @@ export default function Home({ titles, nav, wide, view, setView, goal, year, que
     setBusy(t.id);
     try {
       nav.update(await api.setStatus(t.id, 'done'));
-      nav.toast(`«${t.title}» — прочитано. Поставьте оценку`);
-      open(t);
+      // Оценку карточка просит на месте: сообщение поверх, даже прежнее, закрыло бы кнопки.
+      nav.toast('');
+      nav.go({ name: 'card', id: t.id, rate: true });
     } catch (e) {
       nav.toast(message(e));
     } finally {
@@ -147,6 +157,14 @@ export default function Home({ titles, nav, wide, view, setView, goal, year, que
         <div className="shelf-top">
           <h1 className="screen-title">Полка</h1>
           <span className="shelf-tools">
+            <span className="seg" role="group" aria-label="Вид">
+              <button type="button" className={`icon-seg${view === 'shelf' ? ' on' : ''}`} aria-pressed={view === 'shelf'} aria-label="Обложками" title="Обложками" onClick={() => setView('shelf')}>
+                <Icon name="grid" />
+              </button>
+              <button type="button" className={`icon-seg${view === 'feed' ? ' on' : ''}`} aria-pressed={view === 'feed'} aria-label="Лентой по датам" title="Лентой по датам" onClick={() => setView('feed')}>
+                <Icon name="list" />
+              </button>
+            </span>
             <button
               type="button"
               className={'tool' + (searching ? ' on' : '')}
@@ -194,20 +212,35 @@ export default function Home({ titles, nav, wide, view, setView, goal, year, que
 
       <div className={'slide' + (sorting ? ' open' : '')} inert={!sorting}>
         <div>
-          <div className="chips sort-chips" role="group" aria-label="Порядок полки и метки">
-            {ORDERS.map(([k, label]) => (
-              <button key={k} type="button" className={'chip' + (order === k ? ' sel' : '')} aria-pressed={order === k} onClick={() => pick({ order: order === k ? null : k, tag })}>
-                {label}
-              </button>
-            ))}
-            {tags.length > 0 && <span className="chips-gap" aria-hidden="true" />}
-            {tags.map((x) => (
-              <button key={x} type="button" className={'chip tag-chip' + (tag === x ? ' sel' : '')} aria-pressed={tag === x} onClick={() => pick({ order, tag: tag === x ? null : x })}>
-                {x}
-              </button>
-            ))}
+          <div className="sort-panel">
+            <section className="stack-s" role="group" aria-label="Порядок">
+              <h2 className="label">Порядок</h2>
+              <div className="chips">
+                <button type="button" className={'chip' + (order ? '' : ' sel')} aria-pressed={!order} onClick={() => pick({ order: null, tag })}>
+                  Дата чтения
+                </button>
+                {ORDERS.map(([k, label]) => (
+                  <button key={k} type="button" className={'chip' + (order === k ? ' sel' : '')} aria-pressed={order === k} onClick={() => pick({ order: k, tag })}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </section>
+            <section className="stack-s" role="group" aria-label="Показать только">
+              <h2 className="label">Показать только</h2>
+              {tags.length ? (
+                <div className="chips">
+                  {tags.map((x) => (
+                    <button key={x} type="button" className={'chip' + (tag === x ? ' sel' : '')} aria-pressed={tag === x} onClick={() => pick({ order, tag: tag === x ? null : x })}>
+                      {x}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <p className="small muted">Здесь появятся ваши метки, когда вы добавите их в книги.</p>
+              )}
+            </section>
           </div>
-          <p className="small muted3 sort-hint">{tags.length ? 'Автор, жанр и год задают порядок, метка оставляет только записи с ней. Ещё раз — снять.' : 'Автор, жанр и год задают порядок. Метки появятся здесь, когда вы добавите их в записи.'}</p>
         </div>
       </div>
 
@@ -218,20 +251,6 @@ export default function Home({ titles, nav, wide, view, setView, goal, year, que
             снять
           </button>
         </p>
-      )}
-
-      {!empty && (
-        <div className="home-head">
-          <h2 className="sec">{view === 'shelf' ? 'Полка обложек' : 'Лента по датам'}</h2>
-          <div className="seg" role="group" aria-label="Вид" style={{ gridAutoFlow: 'column' }}>
-            <button type="button" className={`icon-seg${view === 'shelf' ? ' on' : ''}`} aria-pressed={view === 'shelf'} aria-label="Полка обложек" onClick={() => setView('shelf')}>
-              <Icon name="grid" />
-            </button>
-            <button type="button" className={`icon-seg${view === 'feed' ? ' on' : ''}`} aria-pressed={view === 'feed'} aria-label="Лента по датам" onClick={() => setView('feed')}>
-              <Icon name="list" />
-            </button>
-          </div>
-        </div>
       )}
 
       {empty && (
@@ -251,7 +270,7 @@ export default function Home({ titles, nav, wide, view, setView, goal, year, que
       {now.length > 0 && (
         <section>
           <h2 className="sec">Сейчас</h2>
-          <div className="now" style={{ gridTemplateColumns: `repeat(${wide ? 3 : 1}, minmax(0, 1fr))` }}>
+          <div className="now">
             {now.map((t) => {
               const book = library.files.find((f) => f.title === t.id);
               const reading = library.readings.find((r) => r.title === t.id && r.percent >= 0.5);
@@ -307,7 +326,7 @@ export default function Home({ titles, nav, wide, view, setView, goal, year, que
             <h2 className="sec">Прочитано</h2>
             <span className="small muted3">{orderLabel ?? 'сначала новые'}</span>
           </div>
-          <div className="shelf" style={{ gridTemplateColumns: `repeat(${wide ? 6 : 3}, minmax(0, 1fr))` }}>
+          <div className="shelf">
             {finished.map((t) => (
               <button key={t.id} type="button" className="shelf-item" onClick={() => open(t)}>
                 <Cover t={t} badge />
@@ -328,28 +347,30 @@ export default function Home({ titles, nav, wide, view, setView, goal, year, que
               <h2 className="sec">{g.title}</h2>
               <span className="small muted">{orderLabel ?? summary(g.rows)}</span>
             </div>
-            {g.rows.map((t) => (
-              <button key={t.id} type="button" className="feed-row" onClick={() => open(t)}>
-                <Cover t={t} size="mini" />
-                <span className="lines">
-                  <span className="title">{t.title}</span>
-                  <span className="sub">{[subLine(t), t.status === 'dropped' && 'брошено'].filter(Boolean).join(' · ')}</span>
-                  {t.tags.length > 0 && (
-                    <span className="tags">
-                      {t.tags.map((x) => (
-                        <span key={x} className="tag">
-                          {x}
-                        </span>
-                      ))}
-                    </span>
-                  )}
-                </span>
-                <span className="right">
-                  {t.rating ? <span className="num rating">{t.rating}</span> : null}
-                  <span className="small muted">{t.finished ? dayShort(t.finished) : ''}</span>
-                </span>
-              </button>
-            ))}
+            <div className="rows">
+              {g.rows.map((t) => (
+                <button key={t.id} type="button" className="feed-row" onClick={() => open(t)}>
+                  <Cover t={t} size="mini" />
+                  <span className="lines">
+                    <span className="title">{t.title}</span>
+                    <span className="sub">{[subLine(t), t.status === 'dropped' && 'брошено'].filter(Boolean).join(' · ')}</span>
+                    {t.tags.length > 0 && (
+                      <span className="tags">
+                        {t.tags.map((x) => (
+                          <span key={x} className="tag">
+                            {x}
+                          </span>
+                        ))}
+                      </span>
+                    )}
+                  </span>
+                  <span className="right">
+                    {t.rating ? <span className="num rating">{t.rating}</span> : null}
+                    <span className="small muted">{t.finished ? dayShort(t.finished) : ''}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
           </section>
         ))}
 
@@ -359,18 +380,20 @@ export default function Home({ titles, nav, wide, view, setView, goal, year, que
             <h2 className="sec">В «Хочу»</h2>
             <span className="small muted3">{plural(wanted.length, 'книга', 'книги', 'книг')}</span>
           </div>
-          {wanted.map((t) => (
-            <button key={t.id} type="button" className="feed-row" onClick={() => open(t)}>
-              <Cover t={t} size="mini" />
-              <span className="lines">
-                <span className="title">{t.title}</span>
-                <span className="sub">{subLine(t)}</span>
-              </span>
-              <span className="right">
-                <span className="small muted">добавлено {dayShort(t.added)}</span>
-              </span>
-            </button>
-          ))}
+          <div className="rows">
+            {wanted.map((t) => (
+              <button key={t.id} type="button" className="feed-row" onClick={() => open(t)}>
+                <Cover t={t} size="mini" />
+                <span className="lines">
+                  <span className="title">{t.title}</span>
+                  <span className="sub">{subLine(t)}</span>
+                </span>
+                <span className="right">
+                  <span className="small muted">добавлено {dayShort(t.added)}</span>
+                </span>
+              </button>
+            ))}
+          </div>
         </section>
       )}
 
