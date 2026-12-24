@@ -83,6 +83,20 @@ export function decimal(n: number): string {
   return n.toFixed(1).replace('.', ',');
 }
 
+/** Темп до цели: «Осталось 14 книг — по одной каждые 3 дня», «Осталось 14 книг и 8 дней — это по 2 книги в день».
+ *  Округляется в строгую сторону: кто держит этот темп, успевает. */
+export function pace(left: number, days: number): string {
+  const books = `${pluralWord(left, 'Осталась', 'Осталось', 'Осталось')} ${plural(left, 'книга', 'книги', 'книг')}`;
+  if (left === 1) return `${books} — и ${plural(days, 'день', 'дня', 'дней')} до конца года`;
+  if (left > days) {
+    const n = Math.ceil(left / days);
+    return `${books} и ${plural(days, 'день', 'дня', 'дней')} — это по ${plural(n, 'книге', 'книги', 'книг')} в день`;
+  }
+  const every = Math.floor(days / left);
+  if (every === 1) return `${books} — по одной каждый день`;
+  return `${books} — по одной ${pluralWord(every, 'каждый', 'каждые', 'каждые')} ${plural(every, 'день', 'дня', 'дней')}`;
+}
+
 /** Дней до конца года. */
 export function daysLeftInYear(today: string): number {
   const [y, m, d] = parts(today);

@@ -1,6 +1,6 @@
 [package]
 name = "polka-app"
-description = "Полка — прочитанные книги, просмотренные фильмы и сериалы"
+description = "Полка — учёт прочитанных книг и читалка"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

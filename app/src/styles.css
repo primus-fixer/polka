@@ -1,10 +1,51 @@
 /* Свой вид «Полки» — поверх общего из kit (@primus-fixer/kit/ui/styles.css). */
 
-.home-head {
+/*
+ * Компьютер. Содержимое занимает ширину окна (до 1680) и всегда начинается у меню: при переходе между
+ * разделами заголовок не прыгает. Полка набирает больше обложек в ряд, остальное встаёт в две колонки.
+ */
+.app.wide .inner {
+  max-width: 1680px;
+  margin: 0;
+}
+
+/* Название в меню: значок и слово — тише заголовка экрана, на одной с ним оси (26 / 32 при поле 32). */
+.wordmark {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
+  margin: 26px 0 20px;
+  padding: 0 12px;
+  font-size: 20px;
+  line-height: 32px;
+  letter-spacing: -0.01em;
+}
+
+.logo {
+  flex: none;
+  width: 28px;
+  height: 28px;
+}
+
+/* Телефон: «+» справа — середина строк с названиями остаётся видна. */
+.fab {
+  left: auto;
+  right: 20px;
+  transform: none;
+}
+
+/* Сообщение на телефоне: без «+» на экране — сразу над нижней панелью. */
+.app.phone:not(:has(.fab)) .toast {
+  bottom: calc(80px + env(safe-area-inset-bottom));
+}
+
+/* Есть «Сохранить» внизу — сообщение над ней. */
+.app.phone:has(.save-bar) .toast {
+  bottom: calc(170px + env(safe-area-inset-bottom));
+}
+
+.app.wide:has(.card-edit) .toast {
+  bottom: 110px;
 }
 
 /* Шапка полки: поиск и порядок. */
@@ -18,7 +59,13 @@
 
 .shelf-tools {
   display: flex;
+  align-items: center;
   gap: 6px;
+}
+
+.shelf-tools .seg {
+  grid-auto-flow: column;
+  margin-right: 4px;
 }
 
 .tool {
@@ -69,17 +116,11 @@
   }
 }
 
-.sort-chips {
-  padding-top: 2px;
-}
-
-.chips-gap {
-  flex-basis: 100%;
-  height: 0;
-}
-
-.sort-hint {
-  margin: 8px 0 0;
+.sort-panel {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 40px;
+  padding: 2px 0;
 }
 
 .only-tag {
@@ -131,16 +172,6 @@
   width: auto;
   border: 0;
   background: none;
-}
-
-.inline-num {
-  width: 90px;
-  min-height: 36px;
-  padding: 0 8px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surf);
-  text-align: right;
 }
 
 /* Обложки. */
@@ -214,9 +245,6 @@
     rgba(255, 255, 255, 0) 20%
   );
 }
-
-/* Заглушка без картинки: текст — правее вмятины. */
-
 
 .cover.grid {
   width: 100%;
@@ -308,11 +336,6 @@
   padding-right: 7cqw;
 }
 
-
-
-
-
-
 .badge {
   position: absolute;
   top: 6px;
@@ -333,7 +356,15 @@
 
 .now {
   display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
   column-gap: 24px;
+}
+
+/* Списки: на широком экране — в две колонки. */
+.rows {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 560px), 1fr));
+  column-gap: 40px;
 }
 
 .now-row {
@@ -392,7 +423,12 @@
 
 .shelf {
   display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 18px 12px;
+}
+
+.app.wide .shelf {
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
 }
 
 .shelf-item {
@@ -476,6 +512,25 @@
   font-weight: 500;
 }
 
+.on-shelf {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.found-failed {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
+/* Добавление: одна колонка, строки не растягиваются на всё окно. */
+.app.wide .add,
+.app.wide .pick {
+  max-width: 960px;
+}
+
 .foot-note {
   padding-top: 12px;
   border-top: 1px solid var(--line);
@@ -541,10 +596,92 @@
 
 /* Карточка. */
 
-.hero {
+/* Телефон: обложка и название рядом, ниже — действия. Компьютер: действия справа от обложки. */
+.card-top {
   display: grid;
-  gap: 16px;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 22px 16px;
   align-items: start;
+}
+
+.card-acts {
+  grid-column: 1 / -1;
+}
+
+.app.wide .card-top {
+  grid-template-columns: 240px minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  column-gap: 28px;
+}
+
+.app.wide .card-top > .cover {
+  grid-row: 1 / span 2;
+}
+
+.app.wide .card-acts {
+  grid-column: 2;
+}
+
+.app.wide .ratings {
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+}
+
+.card-cols {
+  display: grid;
+  gap: 22px;
+}
+
+.app.wide .card-cols,
+.app.wide .card-edit {
+  max-width: 960px;
+}
+
+/* Широкое окно: заметка, цитаты и сведения — колонкой справа. */
+@media (min-width: 1500px) {
+  .app.wide .card-cols {
+    grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
+    column-gap: 56px;
+    align-items: start;
+    max-width: none;
+  }
+}
+
+/* Книгу только что дочитали: карточка просит оценку на месте. */
+.rate-box.ask {
+  padding: 14px;
+  border: 1.5px solid var(--own);
+  border-radius: 16px;
+  background: var(--ownBg);
+}
+
+.rate-box.ask .label {
+  font-size: 15px;
+  line-height: 21px;
+  color: var(--ink);
+}
+
+.rate-box.ask .ratings button {
+  background: var(--surf);
+}
+
+/* Правка на компьютере: «Сохранить» всегда на виду, кнопки обложки — в ряд. */
+.app.wide .card-edit .save-bar {
+  position: sticky;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.app.wide .card-edit .hero-info {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.leave {
+  margin-bottom: 8px;
+  font-size: 14px;
+  line-height: 20px;
 }
 
 .hero-info {
@@ -561,12 +698,6 @@
   font-size: 22px;
   line-height: 27px;
   letter-spacing: -0.01em;
-}
-
-.hero-actions {
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: 16px;
 }
 
 .dates {
@@ -655,10 +786,21 @@
   text-align: right;
 }
 
-.best {
+/* «Итоги» и «Настройки» на широком экране — в две колонки. */
+.stats-cols,
+.set-groups {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 560px), 1fr));
+  gap: 28px 56px;
+  align-items: start;
+}
+
+.settings > .screen-title {
+  margin-bottom: 20px;
+}
+
+.set-group > .label {
+  margin-bottom: 8px;
 }
 
 /* Резервная копия */
@@ -1319,12 +1461,23 @@
   line-height: var(--rd-leading);
 }
 
-/* В читалке подсказка — сверху: внизу панели и кнопки. */
+/* В читалке сообщение ложится на строку состояния под текстом, а не на сам текст. */
 
 .reader ~ .toast {
+  bottom: calc(3px + env(safe-area-inset-bottom));
   z-index: 60;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 4px 14px;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+/* Открыты панели — под верхней: внизу полоса и кнопки. */
+.reader:has(.rd-bottom) ~ .toast {
   top: calc(66px + env(safe-area-inset-top));
   bottom: auto;
+  padding: 10px 16px;
 }
 
 /* ——— Закладки и цитаты ——— */

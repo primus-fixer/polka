@@ -42,7 +42,7 @@ pub struct YearStats {
     pub authors: Vec<Count>,
     /// Лучшая книга года (по оценке).
     pub best: Option<String>,
-    /// Осталось книг до цели — для подсказки «по одной за N дней».
+    /// Осталось книг до цели — для подсказки о темпе.
     pub books_left: Option<u32>,
 }
 
@@ -162,8 +162,8 @@ mod tests {
         assert_eq!(s.best.as_deref(), Some("lavr"));
         assert_eq!(s.books_left, Some(20));
         assert_eq!(s.avg_rating, Some(8.5));
-        // Старая цель с «экраном» читается: лишнее поле пропускается.
-        let g: Goal = serde_json::from_str(r#"{"books":24,"screen":12}"#).unwrap();
+        // Незнакомое поле в цели пропускается.
+        let g: Goal = serde_json::from_str(r#"{"books":24,"extra":12}"#).unwrap();
         assert_eq!(g, Goal { books: Some(24) });
     }
 }

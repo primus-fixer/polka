@@ -693,8 +693,8 @@ mod tests {
         assert!(load_keys(dir.path()).google.is_none());
         save_keys(dir.path(), &Keys { google: Some("KEY".into()) }).unwrap();
         assert_eq!(load_keys(dir.path()).google.as_deref(), Some("KEY"));
-        // Ключ ПоискКино из прежних версий не мешает прочитать остальное.
-        write_secret(dir.path(), "catalog-keys", br#"{"poiskkino":"OLD","google":"G"}"#).unwrap();
+        // Незнакомый ключ в файле не мешает прочитать остальные.
+        write_secret(dir.path(), "catalog-keys", br#"{"unknown":"X","google":"G"}"#).unwrap();
         assert_eq!(load_keys(dir.path()).google.as_deref(), Some("G"));
     }
 }

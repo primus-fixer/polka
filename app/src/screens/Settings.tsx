@@ -88,106 +88,115 @@ export default function Settings({ scheme, setScheme, mode, setMode, goal, year,
     <div className="stack settings">
       <h1 className="screen-title">Настройки</h1>
 
-      <Cut id="look" title="Вид" hint={`${SCHEMES[scheme]?.name ?? ''}, ${mode === 'dark' ? 'тёмная' : mode === 'light' ? 'светлая' : 'как в системе'}`}>
-        <div className="schemes" role="group" aria-label="Расцветка">
-          {Object.entries(SCHEMES).map(([id, s]) => {
-            const t = dark ? s.dark : s.light;
-            return (
-              <button key={id} type="button" className={`scheme${id === scheme ? ' on' : ''}`} aria-pressed={id === scheme} onClick={() => setScheme(id)}>
-                <span className="swatch" style={{ background: `linear-gradient(90deg, ${t.own} 50%, ${t.work} 50%)` }} />
-                <span>{s.name}</span>
-              </button>
-            );
-          })}
-        </div>
-        <Seg
-          cols
-          small
-          label="Тема"
-          value={mode}
-          options={[
-            ['light', 'Светлая'],
-            ['dark', 'Тёмная'],
-            ['system', 'Как в системе'],
-          ]}
-          onChange={setMode}
-        />
-        <label className="cloud-check">
-          <input
-            type="checkbox"
-            role="switch"
-            aria-label="Обложки как у настоящих книг"
-            checked={bookLook}
-            onChange={(e) => {
-              setBookLook(e.target.checked);
-              setBookCovers(e.target.checked);
-            }}
-          />
-          <span className="row-label">
-            <span>Обложки как у настоящих книг</span>
-            <span className="small muted">Слева — корешок: вмятина переплёта, тень и блик. И на картинках для «Поделиться»</span>
-          </span>
-        </label>
-      </Cut>
+      <div className="set-groups">
+        <section className="set-group">
+          <h2 className="label">Книги и вид</h2>
+          <Cut id="look" title="Вид" hint={`${SCHEMES[scheme]?.name ?? ''}, ${mode === 'dark' ? 'тёмная' : mode === 'light' ? 'светлая' : 'как в системе'}`}>
+            <div className="schemes" role="group" aria-label="Расцветка">
+              {Object.entries(SCHEMES).map(([id, s]) => {
+                const t = dark ? s.dark : s.light;
+                return (
+                  <button key={id} type="button" className={`scheme${id === scheme ? ' on' : ''}`} aria-pressed={id === scheme} onClick={() => setScheme(id)}>
+                    <span className="swatch" style={{ background: `linear-gradient(90deg, ${t.own} 50%, ${t.work} 50%)` }} />
+                    <span>{s.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <Seg
+              cols
+              small
+              label="Тема"
+              value={mode}
+              options={[
+                ['light', 'Светлая'],
+                ['dark', 'Тёмная'],
+                ['system', 'Как в системе'],
+              ]}
+              onChange={setMode}
+            />
+            <label className="cloud-check">
+              <input
+                type="checkbox"
+                role="switch"
+                aria-label="Обложки как у настоящих книг"
+                checked={bookLook}
+                onChange={(e) => {
+                  setBookLook(e.target.checked);
+                  setBookCovers(e.target.checked);
+                }}
+              />
+              <span className="row-label">
+                <span>Обложки как у настоящих книг</span>
+                <span className="small muted">Слева — корешок: вмятина переплёта, тень и блик. И на картинках для «Поделиться»</span>
+              </span>
+            </label>
+          </Cut>
 
-      <Cut id="goal" title={`Цель на ${year} год`} hint={goalHint(goal)}>
-        <label className="field">
-          <span>Сколько книг прочитать</span>
-          <input ref={goalInput} inputMode="numeric" value={books} onChange={(e) => setBooks(e.target.value)} placeholder="без цели" />
-        </label>
-        <button type="button" className="btn line" onClick={saveGoal}>
-          Сохранить цель
-        </button>
-      </Cut>
-
-      <Cut id="catalogs" title="Каталоги" hint="три каталога книг">
-        <p className="small muted">Книги ищутся сразу в Open Library, Google Books и FantLab — без ключей.</p>
-        <form
-          className="key-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            saveKey('google', google, () => setGoogle(''));
-          }}
-        >
-          <label className="field">
-            <span>Google Books — ключ</span>
-            <input value={google} onChange={(e) => setGoogle(e.target.value)} placeholder={info?.has_google ? 'ключ указан — введите новый, чтобы заменить' : 'нужен, если Google пишет «без ключа не отвечает»'} autoComplete="off" spellCheck={false} />
-          </label>
-          <div className="key-actions">
-            <button type="submit" className="btn line small" disabled={!google.trim()}>
-              Сохранить
+          <Cut id="goal" title={`Цель на ${year} год`} hint={goalHint(goal)}>
+            <label className="field">
+              <span>Сколько книг прочитать</span>
+              <input ref={goalInput} inputMode="numeric" value={books} onChange={(e) => setBooks(e.target.value)} placeholder="без цели" />
+            </label>
+            <button type="button" className="btn line" onClick={saveGoal}>
+              Сохранить цель
             </button>
-            {info?.has_google && (
-              <button type="button" className="link-btn warn-text" onClick={() => saveKey('google', '', () => setGoogle(''))}>
-                Удалить ключ
-              </button>
-            )}
-          </div>
-          <p className="small muted">{info?.has_google ? 'Ключ указан. Бесплатно — до 1000 запросов в день.' : 'Без ключа Google отвечает не из всех сетей. С ключом — до 1000 запросов в день.'}</p>
-        </form>
-        <p className="small muted">Ключи хранятся только на этом устройстве, в зашифрованном виде.</p>
-      </Cut>
+          </Cut>
 
-      <ClaudeSection nav={nav} onChange={onSynced} />
+          <Cut id="catalogs" title="Каталоги" hint="три каталога книг">
+            <p className="small muted">Книги ищутся сразу в Open Library, Google Books и FantLab — без ключей.</p>
+            <form
+              className="key-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                saveKey('google', google, () => setGoogle(''));
+              }}
+            >
+              <label className="field">
+                <span>Google Books — ключ</span>
+                <input value={google} onChange={(e) => setGoogle(e.target.value)} placeholder={info?.has_google ? 'ключ указан — введите новый, чтобы заменить' : 'нужен, если Google пишет «без ключа не отвечает»'} autoComplete="off" spellCheck={false} />
+              </label>
+              <div className="key-actions">
+                <button type="submit" className="btn line small" disabled={!google.trim()}>
+                  Сохранить
+                </button>
+                {info?.has_google && (
+                  <button type="button" className="link-btn warn-text" onClick={() => saveKey('google', '', () => setGoogle(''))}>
+                    Удалить ключ
+                  </button>
+                )}
+              </div>
+              <p className="small muted">{info?.has_google ? 'Ключ указан. Бесплатно — до 1000 запросов в день.' : 'Без ключа Google отвечает не из всех сетей. С ключом — до 1000 запросов в день.'}</p>
+            </form>
+            <p className="small muted">Ключи хранятся только на этом устройстве, в зашифрованном виде.</p>
+          </Cut>
+        </section>
 
-      <WifiSection onSynced={onSynced} />
+        <section className="set-group">
+          <h2 className="label">Устройства и копии</h2>
+          <WifiSection onSynced={onSynced} />
+          <CloudSection />
+          <BookFilesSection nav={nav} onChange={onSynced} />
+          <BackupSection nav={nav} />
+        </section>
 
-      <CloudSection />
+        <section className="set-group">
+          <h2 className="label">Доступ</h2>
+          <SecuritySection sec={security} />
+          <ClaudeSection nav={nav} onChange={onSynced} />
+        </section>
 
-      <BookFilesSection nav={nav} onChange={onSynced} />
-
-      <BackupSection nav={nav} />
-
-      <SecuritySection sec={security} />
-
-      <UpdateSection api={api} />
-
-      <Cut id="data" title="Данные">
-        <p className="small muted">
-          Записи и обложки — в зашифрованной базе на устройстве{info ? `; ${METHOD[info.key_method] ?? info.key_method}` : ''}. На другие устройства они уходят только по Wi-Fi или через облако — зашифрованными.
-        </p>
-        {!inApp && <p className="small warn-text">Это демо в браузере: изменения пропадут после перезагрузки.</p>}
-      </Cut>
+        <section className="set-group">
+          <h2 className="label">О программе</h2>
+          <UpdateSection api={api} />
+          <Cut id="data" title="Данные">
+            <p className="small muted">
+              Записи и обложки — в зашифрованной базе на устройстве{info ? `; ${METHOD[info.key_method] ?? info.key_method}` : ''}. На другие устройства они уходят только по Wi-Fi или через облако — зашифрованными.
+            </p>
+            {!inApp && <p className="small warn-text">Это демо в браузере: изменения пропадут после перезагрузки.</p>}
+          </Cut>
+        </section>
+      </div>
 
       <p className="small muted3">Полка {__APP_VERSION__}</p>
     </div>

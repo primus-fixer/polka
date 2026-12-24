@@ -4,7 +4,7 @@ import { api, isMobileApp, message, photoToDataUrl, scanIsbn, type BookFormat, t
 import { plural, todayIso } from '../format';
 import { parseShared } from '../share';
 import { sameTitle } from '../translit';
-import { Cover, Header, Icon, RatingPicker, Seg, TagPicker, palette } from '../ui';
+import { Cover, Header, Icon, RatingPicker, Seg, TagPicker } from '../ui';
 import { BOOK_ACCEPT, FORMATS, STATUS } from './Card';
 
 const coverLabel = (o: CoverOption) => [o.source, o.edition].filter(Boolean).join(' · ');
@@ -38,16 +38,12 @@ export default function Add({ titles, nav, replace, shared }: { titles: Title[];
     }
   };
 
-  // Смена обложки: сразу ищем ту же книгу. «Поделиться»: сразу берём ссылку или ищем по названию;
-  // ссылку на кино не открываем — название остаётся в поиске (вдруг нужна книга, по которой снят фильм).
+  // Смена обложки: сразу ищем ту же книгу. «Поделиться»: сразу берём ссылку или ищем по названию.
   useEffect(() => {
     if (replace) search();
     if (shared) {
       const s = parseShared(shared);
-      if (s.film) {
-        setQuery(s.title);
-        nav.toast('Это ссылка на кино, а в «Полке» — только книги');
-      } else if (s.url) {
+      if (s.url) {
         setMode('link');
         setUrl(s.url);
         byLink(s.url, s.title);
@@ -123,7 +119,7 @@ export default function Add({ titles, nav, replace, shared }: { titles: Title[];
     );
 
   return (
-    <div className="stack">
+    <div className="stack add">
       <Header title={replace ? 'Другая обложка' : 'Добавить книгу'} onBack={nav.back} backLabel="Закрыть" />
 
       {mode === 'search' ? (
@@ -212,16 +208,27 @@ export default function Add({ titles, nav, replace, shared }: { titles: Title[];
                 <span className="small muted3">
                   {[c.covers.length ? plural(c.covers.length, 'обложка', 'обложки', 'обложек') : 'без обложки', c.sources.join(', ')].join(' · ')}
                 </span>
-                {onShelf(titles, c) && <span className="small warn-text">уже на полке</span>}
+                <OnShelf t={onShelf(titles, c)} />
               </span>
               <Icon name="right" size={18} stroke={2} style={{ color: 'var(--ink3)' }} />
             </button>
           ))}
-          {found.failed.length > 0 && <p className="small warn-text">{found.failed.map((f) => (f.message.startsWith(f.source) ? f.message : `${f.source}: ${f.message}`)).join(' · ')}</p>}
+          {found.failed.length > 0 && <p className="small warn-text found-failed">{found.failed.map((f) => (f.message.startsWith(f.source) ? f.message : `${f.source}: ${f.message}`)).join(' · ')}</p>}
           <p className="small muted foot-note">Ищем сразу в Open Library, Google Books и FantLab. Не нашлось — добавьте по ссылке или вручную.</p>
         </section>
       )}
     </div>
+  );
+}
+
+/** Пометка у найденной книги: она уже на полке и с каким статусом. */
+function OnShelf({ t }: { t?: Title }) {
+  if (!t) return null;
+  return (
+    <span className="tag on-shelf">
+      <Icon name="check" size={14} stroke={2} />
+      <span>уже на полке · {STATUS.find(([k]) => k === t.status)?.[1]}</span>
+    </span>
   );
 }
 
@@ -288,7 +295,6 @@ function Pick({ candidate, manual, titles, nav, replace, status0 = 'done', onBac
     }
   };
 
-  const [bg, fg] = palette(c.title || 'Полка');
   const dateLabel = status === 'want' ? 'Добавлено' : status === 'doing' ? 'Начато' : status === 'dropped' ? 'Брошено' : 'Прочитано';
 
   return (
@@ -345,10 +351,9 @@ function Pick({ candidate, manual, titles, nav, replace, status0 = 'done', onBac
             </button>
           )}
           {!options.length && !photo && (
-            <span className="cover pick ph" style={{ background: bg, color: fg }}>
-              <span className="ph-line" />
-              <span className="ph-title">{c.title || 'Без названия'}</span>
-              <span className="ph-by">обложка из названия</span>
+            <span className="pick-tile">
+              <Cover t={{ title: c.title || 'Без названия', creators: c.creators }} size="pick" />
+              <span className="cap">Обложка из названия</span>
             </span>
           )}
         </div>
