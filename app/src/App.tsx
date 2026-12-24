@@ -5,7 +5,7 @@ import { takeBook, takeJavaCrash, takeOpened, takeShared } from './share';
 import CrashSheet from './screens/CrashSheet';
 import { pushWidget } from './widget';
 import { useAndroidBack } from './reader/ui';
-import { Icon, Logo } from './ui';
+import { Icon } from './ui';
 import { LockScreen, PinFlow, UpdateNotice, applyTheme, store, stored, type PinMode, type ThemeMode } from '@primus-fixer/kit/ui';
 import Add from './screens/Add';
 import Card from './screens/Card';
@@ -527,10 +527,7 @@ export default function App() {
     <div className={wide ? 'app wide' : 'app phone'}>
       {wide && (
         <aside className="side" aria-label="Разделы">
-          <p className="wordmark num">
-            <Logo />
-            Полка
-          </p>
+          <p className="wordmark num">Полка</p>
           <button type="button" className="btn primary side-add" onClick={() => nav.go({ name: 'add' })}>
             <Icon name="plus" stroke={2} />
             <span>Добавить</span>
