@@ -7,20 +7,6 @@ import { ICONS } from './icons';
 addIcons(ICONS);
 export { Bar, Cut, Header, Icon, Row, Seg } from '@primus-fixer/kit/ui';
 
-/** Значок «Полки» рядом с названием в боковом меню — тот же рисунок, что у приложения (app-icon.svg). */
-export function Logo() {
-  return (
-    <svg className="logo" viewBox="0 0 1024 1024" aria-hidden="true">
-      <rect width="1024" height="1024" rx="224" fill="#15232D" />
-      <rect x="246" y="312" width="120" height="440" rx="18" fill="#F2A25C" />
-      <rect x="382" y="232" width="136" height="520" rx="18" fill="#E7EEF1" />
-      <rect x="534" y="352" width="104" height="400" rx="18" fill="#7DBDEB" />
-      <rect x="654" y="282" width="124" height="470" rx="18" fill="#B4C2CA" />
-      <rect x="206" y="752" width="612" height="36" rx="18" fill="#93A3AD" />
-    </svg>
-  );
-}
-
 // Обложка-заглушка: цвет — от названия, чтобы у книги он всегда был один и тот же.
 const PALETTE: [string, string][] = [
   ['#9A4A2C', '#FFF4EA'],

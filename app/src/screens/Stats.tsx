@@ -41,7 +41,7 @@ export default function Stats({ titles, nav, library }: { titles: Title[]; nav: 
 
   return (
     <div className="stack">
-      <div className="sec-head">
+      <div className="sec-head year-top">
         <h1 className="screen-title">Итоги</h1>
         <div className="year-nav">
           <button type="button" className="icon-btn" aria-label="Предыдущий год" disabled={year <= firstYear} onClick={() => setYear(year - 1)}>

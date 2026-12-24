@@ -9,24 +9,6 @@
   margin: 0;
 }
 
-/* Название в меню: значок и слово — тише заголовка экрана, на одной с ним оси (26 / 32 при поле 32). */
-.wordmark {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 26px 0 20px;
-  padding: 0 12px;
-  font-size: 20px;
-  line-height: 32px;
-  letter-spacing: -0.01em;
-}
-
-.logo {
-  flex: none;
-  width: 28px;
-  height: 28px;
-}
-
 /* Телефон: «+» справа — середина строк с названиями остаётся видна. */
 .fab {
   left: auto;
@@ -55,6 +37,12 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+
+/* Кнопки выше строки заголовка: поднимаем ряд, чтобы заголовок был на одной оси с названием в меню. */
+.app.wide .shelf-top,
+.app.wide .year-top {
+  margin-block: -7px;
 }
 
 .shelf-tools {
